@@ -34,6 +34,7 @@ QtObject {
     property var notas: []
     property var nota: null              // la que se muestra encima
     onAfueraChanged: if (afuera) Teclado.cerrar()
+    readonly property QtObject parteTecla: Binding { target: Teclado; property: "cerrado"; value: shell.bloqueado || shell.candado }
     onEnAppChanged: nucleo.orden({ o: "en_app", v: enApp })
     readonly property QtObject parte9: Timer { id: notaFin; interval: 6000; onTriggered: shell.nota = null }
     readonly property QtObject parte10: Timer { id: tecladoFin; interval: 150; onTriggered: Teclado.soltar() }
@@ -187,6 +188,8 @@ QtObject {
                 if (shell.nota && shell.nota.id === m.id) shell.nota = null
                 break
             case "nota_sola": if (shell.esperando) { const a = shell.esperando; shell.esperando = null; shell.abrir(a) } break
+            case "sugiere": if (m.de === Teclado.palabra) Teclado.sugeridas = m.v; break
+            case "copiados": Teclado.copiados = m.v; if (!m.v.length) Teclado.verCopiados = false; break
             case "teclado": if (m.v) { tecladoFin.stop(); Teclado.abrirFuera(m) } else tecladoFin.restart(); break
             case "llamada": {
                 const antes = shell.llamada

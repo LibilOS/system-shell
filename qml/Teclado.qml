@@ -19,10 +19,29 @@ QtObject {
     property bool simbolos: false
     function abrir(c) { campo = c; simbolos = false; mayus = c.secreto || c.valor.length ? 0 : (c.frase && Tema.a.teclaMayus !== "no" ? 1 : 0); rastro = "" }
     function cerrar() { campo = null }
-    function abrirFuera(m) { if (!campo) { simbolos = m.clase === "numero" || m.clase === "pin"; mayus = m.mayus && Tema.a.teclaMayus !== "no" ? 1 : 0; frases = !!m.mayus; rastro = "" } externo = true; activo = true }
+    function abrirFuera(m) { if (!campo) { simbolos = m.clase === "numero" || m.clase === "pin"; mayus = m.mayus && Tema.a.teclaMayus !== "no" ? 1 : 0; frases = !!m.mayus; corriente = m.clase === "texto"; palabra = ""; rastro = "" } externo = true; activo = true }
     function esconder() { if (campo) campo = null; else { externo = false; pedido = false } }
     // En otras apps no se ve el texto: se recuerdan las dos últimas teclas.
     property string rastro: ""
+    // La palabra que se está escribiendo y lo que se propone para ella.
+    property string palabra: ""
+    property var sugeridas: []
+    property var copiados: []
+    property bool verCopiados: false
+    property bool cerrado: true
+    readonly property bool pega: copiados.length > 0 && !cerrado && !(campo && campo.secreto)
+    readonly property bool barra: ayuda || pega
+    readonly property int alto: 272 + (barra ? 46 : 0)
+    readonly property bool ayuda: (campo ? !campo.secreto : externo && !cerrado && corriente) && Tema.a.teclaSugiere !== "no"
+    property bool corriente: false
+    onPalabraChanged: if (palabra.length > 1 && ayuda) nucleo.orden({ o: "sugerir", v: palabra }); else sugeridas = []
+    onCampoChanged: { palabra = ""; verCopiados = false }
+    onFueraChanged: { palabra = ""; verCopiados = false }
+    function sigue(y) { if (y.length && y.toLowerCase() !== y.toUpperCase()) palabra += y; else { if (palabra.length > 2 && ayuda) nucleo.orden({ o: "aprender", v: palabra }); palabra = "" } }
+    function elegir(t) { for (let i = [...palabra].length; i > 0; i--) quitar(); poner(t + " "); if (ayuda) nucleo.orden({ o: "aprender", v: t }); palabra = ""; rastro = t.slice(-1) + " "; mayus = 0 }
+    function pegar(t) { poner(t); palabra = ""; rastro = t.slice(-2); verCopiados = false }
+    function poner(y) { if (campo) campo.valor += y; else if (externo) enviar({ o: "texto", v: y }) }
+    function quitar() { if (fuera) enviar({ o: "tecla", v: "borrar" }); else if (campo) campo.valor = [...campo.valor].slice(0, -1).join("") }
     property real espacio: 0
     function escribir(x) {
         const libre = campo ? !campo.secreto && campo.frase : externo && frases, t = Date.now()
@@ -33,9 +52,10 @@ QtObject {
         else if (externo) enviar({ o: "texto", v: y })
         else return
         rastro = (rastro + y).slice(-2)
+        sigue(y)
         if (mayus === 1) mayus = 0
         if (libre && Tema.a.teclaMayus !== "no" && mayus === 0 && /[.!?] $/.test(rastro)) mayus = 1
     }
-    function borrar() { rastro = rastro.slice(0, -1); if (fuera) enviar({ o: "tecla", v: "borrar" }); else if (campo) campo.valor = [...campo.valor].slice(0, -1).join("") }
+    function borrar() { palabra = [...palabra].slice(0, -1).join(""); rastro = rastro.slice(0, -1); if (fuera) enviar({ o: "tecla", v: "borrar" }); else if (campo) campo.valor = [...campo.valor].slice(0, -1).join("") }
     function listo() { if (fuera) { enviar({ o: "tecla", v: "intro" }); return } const c = campo; cerrar(); if (c) c.aceptar() }
 }

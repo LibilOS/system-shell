@@ -8,6 +8,7 @@ mod clave;
 mod equipo;
 mod gustos;
 mod llamadas;
+mod palabras;
 mod pantalla;
 mod red;
 mod sensores;
@@ -62,6 +63,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("teclado", teclado::vigilar);
     hilo("apps", apps::vigilar);
     hilo("sensores", sensores::vigilar);
+    hilo("copiado", palabras::vigilar);
 }
 
 /// # Safety
@@ -112,6 +114,10 @@ fn ejecutar(v: Value) {
             sensores::a_mano(n("v"));
             sistema::brillo(n("v"))
         }
+        "sugerir" => { palabras::pedir(&s("v")); Ok(()) }
+        "aprender" => { palabras::aprender(&s("v")); Ok(()) }
+        "olvidar_palabras" => { palabras::olvidar(); Ok(()) }
+        "olvidar_copiados" => { palabras::olvidar_copiados(); Ok(()) }
         "girar" => ajustes::poner(&json!({"girar": b("v")})),
         "en_app" => {
             sensores::en_app(b("v"));

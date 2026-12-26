@@ -40,6 +40,6 @@ Item {
                 Grupo { Repeater { model: p.ajustes; Fila { required property var modelData; titulo: modelData[1]; detalle: "Ajustes"; icono: Iconos.ajustes; onToque: p.sh.ajustar(modelData[0]) } } }
                 Grupo { visible: p.sh.apps.some(a => a.pieza === "Navegador"); Fila { titulo: "Buscar «" + busca.valor.trim() + "» en internet"; icono: Iconos.mundo; onToque: p.sh.buscarWeb(busca.valor.trim()) } } } }
         Campo { id: busca; pista: "Apps, contactos y ajustes"; icono: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"; r: 28; anchors { left: parent.left; right: parent.right; margins: 20; bottom: b.top; bottomMargin: 6 } onAceptar: if (p.halladas.length === 1) p.sh.abrir(p.halladas[0]) }
-        Pildora { id: b; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Teclado.abierto ? 272 : 32; sh: p.sh; onInicio: p.sh.inicio(); onRecientes: p.sh.ir("recientes") }
+        Pildora { id: b; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Teclado.abierto ? Teclado.alto : 32; sh: p.sh; onInicio: p.sh.inicio(); onRecientes: p.sh.ir("recientes") }
     }
 }

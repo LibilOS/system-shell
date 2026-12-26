@@ -3,7 +3,10 @@ import "."
 Rectangle {
     id: k
     color: Tema.teclado
-    height: 4 * 54 + 56
+    property bool siempre: false
+    readonly property bool pega: Teclado.pega
+    readonly property int barra: siempre || Teclado.barra ? 46 : 0
+    height: 4 * 54 + 56 + barra
     readonly property var letras: Teclado.simbolos ? ["1234567890", "@#$&-+()/*", "¿?¡!\":;_"] : ["qwertyuiop", "asdfghjklñ", "zxcvbnm"]
     readonly property var variantes: ({ a: "áàäâ", e: "éèëê", i: "íìï", o: "óòöô", u: "úùü", n: "ñ", c: "ç" })
     property string pop: ""
@@ -42,8 +45,16 @@ Rectangle {
             onPressAndHold: if (q.repite) larga = true; else if (q.letra && k.variantes[q.rot.toLowerCase()]) { larga = true; k.pop = q.rot.toLowerCase(); const p = q.mapToItem(k, 0, 0); k.popX = p.x; k.popY = p.y }
         }
     }
+    Item { visible: k.barra > 0; width: parent.width; height: k.barra; z: 1
+        Item { id: cp; visible: k.pega; width: visible ? 50 : 0; height: parent.height; Accessible.role: Accessible.Button; Accessible.name: "Lo copiado"; Trazo { anchors.centerIn: parent; width: 24; height: 24; d: "M9 4h6v3H9zM15 5.5h3V20H6V5.500h3M9 11h6M9 15h4"; color: Teclado.verCopiados ? Tema.acento || Tema.encendido : Tema.texto } MouseArea { anchors.fill: parent; onClicked: Teclado.verCopiados = !Teclado.verCopiados } }
+        Row { x: cp.width; height: parent.height; Repeater { model: Teclado.ayuda ? Teclado.sugeridas : []; Item { required property string modelData; required property int index; width: (k.width - cp.width) / 3; height: k.barra; Accessible.role: Accessible.Button; Accessible.name: "Sugerencia " + modelData; Rectangle { visible: index > 0; width: 1; height: 22; anchors.verticalCenter: parent.verticalCenter; color: Tema.suave; opacity: 0.4 } Texto { anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; wrapMode: Text.NoWrap; text: modelData; font.pixelSize: 18; font.weight: Font.Medium } MouseArea { anchors.fill: parent; onClicked: Teclado.elegir(modelData) } } } }
+    }
+    Rectangle { visible: Teclado.verCopiados && k.pega; anchors { fill: parent; topMargin: k.barra; bottomMargin: 48 } z: 2; color: Tema.teclado; MouseArea { anchors.fill: parent }
+        ListView { anchors { fill: parent; margins: 8; bottomMargin: 56 } clip: true; spacing: 6; model: Teclado.verCopiados ? Teclado.copiados : []; delegate: Rectangle { required property string modelData; width: ListView.view.width; height: 50; radius: 14; color: Tema.tecla; Texto { anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } text: modelData.replace(/\s+/g, " ").slice(0, 120); elide: Text.ElideRight; wrapMode: Text.NoWrap; font.pixelSize: 17 } MouseArea { anchors.fill: parent; onClicked: Teclado.pegar(modelData) } } }
+        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 } height: 44; radius: 14; color: Tema.teclaAlt; Texto { anchors.centerIn: parent; text: "Borrar lo copiado"; font.pixelSize: 17 } MouseArea { anchors.fill: parent; onClicked: { nucleo.orden({ o: "olvidar_copiados" }); Teclado.verCopiados = false } } }
+    }
     Column {
-        y: 4; x: 4
+        y: 4 + k.barra; x: 4
         Row { Repeater { model: [...k.letras[0]]; Tecla { required property string modelData; letra: true; rot: k.cap(modelData); onToque: Teclado.escribir(modelData) } } }
         Row { Repeater { model: [...k.letras[1]]; Tecla { required property string modelData; letra: true; rot: k.cap(modelData); onToque: Teclado.escribir(modelData) } } }
         Row {

@@ -86,7 +86,7 @@ Window {
         TecladoVista { z: 5; visible: Teclado.abierto && !w.sh.panel && !w.sh.verLlamada; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
         Pieza {
             z: 6; visible: w.sh.avisoTexto; r: 24; color: w.sh.candado ? Tema.teclaPin : Tema.encendido; x: 24; width: parent.width - 48; height: av.height + 32
-            y: w.sh.candado ? (w.sh.candadoTipo === "pin" ? 236 : 404) : parent.height - height - (Teclado.abierto ? 290 : 64)
+            y: w.sh.candado ? (w.sh.candadoTipo === "pin" ? 236 : 404) : parent.height - height - (Teclado.abierto ? Teclado.alto + 18 : 64)
             Texto { id: av; x: 20; y: 16; width: parent.width - 40; horizontalAlignment: Text.AlignHCenter; text: w.sh.avisoTexto; font.weight: Font.DemiBold; color: w.sh.candado ? "#FFFFFF" : Tema.sobreEncendido; maximumLineCount: 4; elide: Text.ElideRight }
         }
     }

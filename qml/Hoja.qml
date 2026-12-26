@@ -24,5 +24,5 @@ Rectangle {
         Column { id: col; x: 16; y: 4; width: parent.width - 32; spacing: h.hueco }
     }
     Item { id: pieL; anchors { left: parent.left; right: parent.right; bottom: barra.top } height: childrenRect.height }
-    Pildora { id: barra; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Teclado.abierto ? 272 : 32; sh: h.sh; onInicio: h.sh.inicio(); onRecientes: h.sh.ir("recientes") }
+    Pildora { id: barra; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Teclado.abierto ? Teclado.alto : 32; sh: h.sh; onInicio: h.sh.inicio(); onRecientes: h.sh.ir("recientes") }
 }
