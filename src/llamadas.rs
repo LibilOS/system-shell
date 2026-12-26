@@ -106,6 +106,10 @@ fn mirar() -> bool {
             if u.estado == 4 && u.activa.is_none() {
                 u.activa = Some(Instant::now());
             }
+            if !misma {
+                // El altavoz es de la llamada: la música espera en pausa.
+                crate::hilo("silencio", || drop(libilos_kit::medios::callar_otros()));
+            }
             if !misma || antes.is_some_and(|a| a.estado != u.estado || a.numero != u.numero) {
                 let e = match u.estado {
                     1 => "marcando",

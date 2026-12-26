@@ -135,11 +135,16 @@ pub fn vigilar_botones() {
     }
 }
 
+/// Una app pidió no apagar la pantalla: un video, un mapa con ruta, una transmisión.
+fn en_uso() -> bool {
+    let d = "org.freedesktop.login1";
+    crate::bus::sistema().and_then(|c| crate::bus::props(&c, d, "/org/freedesktop/login1", "org.freedesktop.login1.Manager")).is_ok_and(|p| crate::bus::texto(&p, "BlockInhibited").split(':').any(|x| x == "idle"))
+}
 fn reposo() {
     uso();
     loop {
         std::thread::sleep(Duration::from_secs(5));
-        if llamadas::en_curso() {
+        if llamadas::en_curso() || (!clave::cerrado() && ENCENDIDA.load(Ordering::Relaxed) && en_uso()) {
             uso();
         }
         if ENCENDIDA.load(Ordering::Relaxed) && ahora().saturating_sub(ULTIMO.load(Ordering::Relaxed)) >= PLAZO.load(Ordering::Relaxed) {
