@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+systemctl enable libilos-clave.service libilos-sesion.service >/dev/null 2>&1 || true
+#DEBHELPER#

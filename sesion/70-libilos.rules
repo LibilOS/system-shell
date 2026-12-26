@@ -1,0 +1,2 @@
+# La linterna, para quien usa el equipo
+SUBSYSTEM=="leds", KERNEL=="white:flash", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"

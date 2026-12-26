@@ -1,0 +1,38 @@
+import QtQuick
+import "."
+// Hora, red y batería.
+Item {
+    id: e
+    property var sh
+    property color tinta: Tema.texto
+    property bool chica: false
+    signal toque()
+    height: chica ? 32 : 48
+    readonly property var bat: sh && sh.estado.bateria || ({ nivel: -1 })
+    Accessible.name: "Abrir centro de control"
+    Texto { id: h; x: e.chica ? 16 : 24; anchors.verticalCenter: parent.verticalCenter; text: Qt.formatTime(e.sh.hora, "h:mm"); t: 16; font.pixelSize: e.chica ? 15 : Math.min(Tema.f(16), 22); font.weight: Font.DemiBold; color: e.tinta }
+    Row {
+        anchors { right: parent.right; rightMargin: e.chica ? 16 : 24; verticalCenter: parent.verticalCenter } spacing: 8
+        Texto { visible: text; anchors.verticalCenter: parent.verticalCenter; text: e.sh.modem.registrado ? (e.sh.modem.operador || "") + (e.sh.modem.tec ? " " + e.sh.modem.tec : "") : e.sh.modem.estado !== undefined ? "Sin señal" : ""; font.pixelSize: e.chica ? 13 : 14; font.weight: Font.DemiBold; color: e.tinta; wrapMode: Text.NoWrap }
+        Row {
+            visible: !!e.sh.modem.registrado; anchors.verticalCenter: parent.verticalCenter; spacing: 2; height: 12
+            Repeater { model: 4; Rectangle { required property int index; width: 3; height: 4 + index * 2.6; anchors.bottom: parent.bottom; radius: 1; color: e.tinta; opacity: (e.sh.modem.senal || 0) > index * 25 ? 1 : 0.35 } }
+        }
+        Trazo { visible: !!e.sh.red.ssid; width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter; d: Tema.trazo("wifi"); color: e.tinta; grueso: 2.2 }
+        Item {
+            visible: e.bat.nivel >= 0; width: 26; height: 14; anchors.verticalCenter: parent.verticalCenter
+            Rectangle { x: 0; y: 1; width: 22; height: 12; radius: 3; color: "transparent"; border.width: 1.5; border.color: e.tinta }
+            Rectangle { x: 3; y: 4; width: 16 * Math.max(0, e.bat.nivel) / 100; height: 6; radius: 1; color: e.tinta }
+            Rectangle { x: 23.5; y: 5; width: 2; height: 4; radius: 1; color: e.tinta }
+        }
+        Texto { visible: e.bat.nivel >= 0; anchors.verticalCenter: parent.verticalCenter; text: e.bat.nivel + " %"; font.pixelSize: e.chica ? 13 : 14; font.weight: Font.DemiBold; color: e.tinta; wrapMode: Text.NoWrap }
+    }
+    MouseArea { anchors.fill: parent; onClicked: e.toque() }
+    // Llamada en curso fuera de su pantalla.
+    Rectangle {
+        visible: !!e.sh.llamada && !e.sh.verLlamada && (e.sh.llamada.estado !== "entrante" || e.sh.candado)
+        anchors.centerIn: parent; width: ch.width + 24; height: e.chica ? 26 : 32; radius: height / 2; color: Tema.seguir; border.width: 2; border.color: "#FFFFFF"
+        Texto { id: ch; anchors.centerIn: parent; text: "Llamada"; font.pixelSize: 15; font.weight: Font.Bold; color: "#FFFFFF"; wrapMode: Text.NoWrap }
+        MouseArea { anchors.fill: parent; onClicked: e.sh.verLlamada = true }
+    }
+}

@@ -1,0 +1,139 @@
+//! Núcleo de la Shell de LibilOS: habla con el sistema y avisa a la interfaz con mensajes JSON.
+mod ajustes;
+mod apps;
+mod avisos;
+mod bus;
+mod clave;
+mod llamadas;
+mod pantalla;
+mod red;
+mod sistema;
+mod teclado;
+mod ventanas;
+
+use serde_json::{json, Value};
+use std::ffi::{c_char, c_void, CStr, CString};
+use std::sync::OnceLock;
+
+type Aviso = extern "C" fn(*mut c_void, *const c_char);
+struct Salida {
+    f: Aviso,
+    ctx: usize,
+}
+static SALIDA: OnceLock<Salida> = OnceLock::new();
+
+/// Envía un mensaje a la interfaz. Se puede llamar desde cualquier hilo.
+pub fn emitir(v: Value) {
+    if let (Some(s), Ok(c)) = (SALIDA.get(), CString::new(v.to_string())) {
+        (s.f)(s.ctx as *mut c_void, c.as_ptr());
+    }
+}
+
+pub fn aviso(texto: &str) {
+    emitir(json!({"t": "aviso", "texto": texto}));
+}
+
+/// Ejecuta en segundo plano; un fallo nunca detiene la interfaz.
+pub fn hilo(nombre: &str, f: impl FnOnce() + Send + 'static) {
+    let _ = std::thread::Builder::new().name(nombre.into()).spawn(f);
+}
+
+/// # Safety
+/// `f` debe seguir siendo válida mientras viva el proceso y aceptar llamadas desde otros hilos.
+#[no_mangle]
+pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
+    if SALIDA.set(Salida { f, ctx: ctx as usize }).is_err() {
+        return;
+    }
+    emitir(json!({"t": "ajustes", "v": ajustes::leer()}));
+    hilo("bloqueo", sistema::vigilar_bloqueo);
+    hilo("estado", sistema::vigilar_estado);
+    hilo("llamadas", llamadas::vigilar);
+    hilo("ventanas", ventanas::vigilar);
+    pantalla::vigilar_botones();
+    hilo("avisos", avisos::vigilar);
+    hilo("teclado", teclado::vigilar);
+    hilo("apps", || emitir(json!({"t": "apps", "v": apps::lista()})));
+}
+
+/// # Safety
+/// `texto` debe ser una cadena UTF-8 terminada en cero.
+#[no_mangle]
+pub unsafe extern "C" fn libilos_orden(texto: *const c_char) {
+    let Ok(t) = CStr::from_ptr(texto).to_str() else { return };
+    let Ok(v) = serde_json::from_str::<Value>(t) else { return };
+    // Las letras van en orden y sin esperar turno.
+    if let Some(o @ ("texto" | "tecla")) = v["o"].as_str() {
+        let x = v["v"].as_str().unwrap_or_default();
+        match o {
+            _ if clave::cerrado() => {}
+            "texto" => teclado::escribir(x),
+            _ => teclado::tecla(x),
+        }
+        return;
+    }
+    hilo("orden", move || ejecutar(v));
+}
+
+fn ejecutar(v: Value) {
+    let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let n = |k: &str| v[k].as_f64().unwrap_or(0.0);
+    let b = |k: &str| v[k].as_bool().unwrap_or(false);
+    // La interfaz tapa la pantalla; esta es la segunda barrera.
+    if clave::cerrado() && !clave::permitida(&s("o")) {
+        return;
+    }
+    let r: Result<(), String> = match s("o").as_str() {
+        "desbloquear" => clave::desbloquear(&s("clave")),
+        "poner_clave" => clave::cambiar("poner", &v),
+        "comprobar_clave" => clave::comprobar(&s("actual")),
+        "quitar_clave" => clave::cambiar("quitar", &v),
+        "ajustes" => ajustes::guardar(&v["v"]),
+        "apps" => {
+            emitir(json!({"t": "apps", "v": apps::lista()}));
+            Ok(())
+        }
+        "abrir" => apps::abrir(&s("id")),
+        "ventana" => ventanas::orden(&s("accion"), n("id") as u32),
+        "brillo" => sistema::brillo(n("v")),
+        "volumen" => sistema::volumen(n("v")),
+        "linterna" => sistema::linterna(b("v")),
+        "bloquear" => sistema::bloquear(),
+        "pantalla" => pantalla::encender(b("v")),
+        "apagar" => sistema::energia("PowerOff"),
+        "reiniciar" => sistema::energia("Reboot"),
+        "salir" => sistema::salir(),
+        "wifi" => red::wifi(b("v")),
+        "datos" => red::datos(b("v")),
+        "bt" => red::bluetooth(b("v")),
+        "buscar_wifi" => red::buscar(),
+        "conectar_wifi" => red::conectar(&s("ssid"), &s("clave"), &s("seguridad")),
+        "olvidar_wifi" => red::olvidar(&s("ssid")),
+        "buscar_pantallas" => red::pantallas(b("v")),
+        "llamar" => llamadas::llamar(&s("numero")),
+        "emergencia" => llamadas::llamar("911"),
+        "contestar" => llamadas::contestar(),
+        "colgar" => llamadas::colgar(),
+        "tono" => llamadas::tono(&s("v")),
+        "microfono" => llamadas::microfono(b("v")),
+        "nota" => {
+            avisos::usar(n("id") as u32, &s("accion"));
+            Ok(())
+        }
+        "avisar" => {
+            pantalla::despertar();
+            llamadas::avisar();
+            Ok(())
+        }
+        "borrar_registro" => llamadas::borrar_registro(),
+        otra => Err(format!("orden desconocida: {otra}")),
+    };
+    if let Err(e) = r {
+        eprintln!("libilos: {} falló: {e}", s("o"));
+        aviso(&bus::explicar(&e));
+    }
+    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna"].contains(&s("o").as_str()) {
+        std::thread::sleep(std::time::Duration::from_millis(350));
+        sistema::publicar();
+    }
+}

@@ -1,0 +1,15 @@
+#!/bin/sh
+# La ejecuta phoc cuando ya hay pantalla. Si la Shell falla, vuelve a abrirla sin cerrar las apps.
+export LIBILOS_BASE=debian LIBILOS_BOTONES=1
+export LIBILOS_BLOQUEO=1
+cerrado="$XDG_RUNTIME_DIR/libilos-cerrado"; rm -f "$cerrado"
+systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
+fallos=0
+while [ $fallos -lt 4 ]; do
+  t=$(date +%s); /usr/bin/libilos-shell && exit 0
+  # Se cayó con el teléfono bloqueado: se cierra todo y la sesión vuelve bloqueada.
+  [ -e "$cerrado" ] && exit 1
+  [ $(($(date +%s) - t)) -gt 60 ] && fallos=0
+  fallos=$((fallos + 1)); sleep 1
+done
+exit 1

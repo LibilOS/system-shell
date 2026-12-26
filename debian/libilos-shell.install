@@ -1,0 +1,4 @@
+sesion/libilos-clave.service usr/lib/systemd/system
+sesion/libilos-sesion.service usr/lib/systemd/system
+sesion/phoc.ini etc/libilos
+sesion/70-libilos.rules usr/lib/udev/rules.d

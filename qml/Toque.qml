@@ -1,0 +1,10 @@
+import QtQuick
+// Zona táctil con respuesta visible.
+MouseArea {
+    id: zona
+    property Item efecto: parent
+    signal toque()
+    anchors.fill: parent
+    onClicked: toque()
+    states: State { when: zona.pressed && zona.enabled; PropertyChanges { target: zona.efecto; opacity: 0.65 } }
+}

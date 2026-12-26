@@ -1,0 +1,103 @@
+//! Candado de LibilOS: pregunta al servicio de la clave y decide qué se permite con el teléfono bloqueado.
+use crate::{emitir, sistema};
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+
+/// Cerrado hasta que el servicio diga lo contrario.
+static CERRADO: AtomicBool = AtomicBool::new(true);
+static TIPO: Mutex<String> = Mutex::new(String::new());
+
+/// En Debian el bloqueo es de LibilOS; en el banco de pruebas es el del sistema.
+pub fn propio() -> bool {
+    std::env::var("LIBILOS_BLOQUEO").is_ok_and(|b| b == "1")
+}
+pub fn cerrado() -> bool {
+    propio() && CERRADO.load(Ordering::SeqCst)
+}
+/// La marca le dice a la sesión que, si la interfaz se cae ahora, cierre también las apps.
+fn fijar(v: bool) {
+    CERRADO.store(v, Ordering::SeqCst);
+    if let Some(d) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let m = std::path::Path::new(&d).join("libilos-cerrado");
+        let _ = if v { std::fs::write(m, "") } else { std::fs::remove_file(m) };
+    }
+}
+/// Lo único que se puede pedir sin desbloquear.
+pub fn permitida(o: &str) -> bool {
+    ["desbloquear", "bloquear", "pantalla", "contestar", "colgar", "tono", "microfono", "volumen", "emergencia", "avisar"].contains(&o)
+}
+
+fn pedir(v: Value) -> Result<Value, String> {
+    let f = || -> std::io::Result<Value> {
+        let ruta = std::env::var("LIBILOS_CLAVE_ZOCALO").unwrap_or("/run/libilos-clave/zocalo".into());
+        let mut s = UnixStream::connect(ruta)?;
+        s.set_read_timeout(Some(Duration::from_secs(8)))?;
+        s.write_all(format!("{v}\n").as_bytes())?;
+        let mut t = String::new();
+        BufReader::new(s).read_line(&mut t)?;
+        Ok(serde_json::from_str(&t)?)
+    };
+    let r = f().map_err(|_| "No se pudo comprobar el bloqueo.".to_string())?;
+    *TIPO.lock().unwrap_or_else(|e| e.into_inner()) = r["tipo"].as_str().unwrap_or_default().into();
+    Ok(r)
+}
+fn tipo() -> String {
+    TIPO.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+fn publicar(r: &Value) {
+    emitir(json!({"t": "candado", "v": CERRADO.load(Ordering::SeqCst), "tipo": tipo(), "fallos": r["fallos"], "espera": r["espera"]}));
+}
+
+/// Al abrir la interfaz: si hay clave, empieza bloqueada. Si el servicio no contesta, también.
+pub fn iniciar() {
+    loop {
+        if let Ok(r) = pedir(json!({"o": "estado"})) {
+            fijar(!tipo().is_empty());
+            publicar(&r);
+            return;
+        }
+        publicar(&json!({}));
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+pub fn cerrar() -> bool {
+    if !propio() || tipo().is_empty() {
+        return false;
+    }
+    fijar(true);
+    publicar(&pedir(json!({"o": "estado"})).unwrap_or_default());
+    true
+}
+pub fn desbloquear(clave: &str) -> Result<(), String> {
+    let r = pedir(json!({"o": "probar", "clave": clave}));
+    if let Ok(r) = &r {
+        if r["ok"] == true {
+            fijar(false);
+        }
+    }
+    let r = r.unwrap_or_else(|e| json!({"ok": false, "error": e}));
+    publicar(&r);
+    emitir(json!({"t": "clave", "ok": r["ok"], "error": r["error"]}));
+    if r["ok"] == true {
+        sistema::publicar();
+    }
+    Ok(())
+}
+/// Desde Ajustes: confirma la clave actual sin cambiar nada.
+pub fn comprobar(actual: &str) -> Result<(), String> {
+    let r = pedir(json!({"o": "probar", "clave": actual})).unwrap_or_else(|e| json!({"ok": false, "error": e}));
+    publicar(&r);
+    emitir(json!({"t": "clave_nueva", "ok": r["ok"], "error": r["error"], "o": "probar"}));
+    Ok(())
+}
+/// Crea, cambia o quita la clave. El servicio exige la actual si ya hay una.
+pub fn cambiar(orden: &str, v: &Value) -> Result<(), String> {
+    let r = pedir(json!({"o": orden, "tipo": v["tipo"], "nueva": v["nueva"], "actual": v["actual"]})).unwrap_or_else(|e| json!({"ok": false, "error": e}));
+    publicar(&r);
+    emitir(json!({"t": "clave_nueva", "ok": r["ok"], "error": r["error"], "o": orden}));
+    Ok(())
+}

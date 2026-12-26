@@ -1,0 +1,175 @@
+//! Botones físicos y encendido de la pantalla, cuando LibilOS es la única interfaz del equipo.
+use crate::{clave, emitir, hilo, llamadas, sistema};
+use serde_json::json;
+use std::fs::{self, File};
+use std::io::Read;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use wayland_client::globals::{registry_queue_init, GlobalListContents};
+use wayland_client::protocol::{wl_output::WlOutput, wl_registry::WlRegistry};
+use wayland_client::{delegate_noop, Connection, Dispatch, QueueHandle};
+use wayland_protocols_wlr::output_power_management::v1::client::{
+    zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1 as Gestor,
+    zwlr_output_power_v1::{self as energia, Mode, ZwlrOutputPowerV1 as Energia},
+};
+
+static ENCENDIDA: AtomicBool = AtomicBool::new(true);
+/// Segundos sin tocar nada antes de apagar la pantalla.
+const REPOSO: u64 = 120;
+/// Lo mismo, cuando la encendió un aviso y nadie la ha tocado.
+const VISTAZO: u64 = 10;
+static PLAZO: AtomicU64 = AtomicU64::new(REPOSO);
+static ULTIMO: AtomicU64 = AtomicU64::new(0);
+
+fn ahora() -> u64 {
+    static INICIO: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    INICIO.get_or_init(Instant::now).elapsed().as_secs()
+}
+fn uso() {
+    ULTIMO.store(ahora(), Ordering::Relaxed);
+    PLAZO.store(REPOSO, Ordering::Relaxed);
+}
+
+struct E {
+    fallo: bool,
+}
+impl Dispatch<WlRegistry, GlobalListContents> for E {
+    fn event(_: &mut Self, _: &WlRegistry, _: wayland_client::protocol::wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<Energia, ()> for E {
+    fn event(e: &mut Self, _: &Energia, ev: energia::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let energia::Event::Failed = ev {
+            e.fallo = true;
+        }
+    }
+}
+delegate_noop!(E: Gestor);
+delegate_noop!(E: ignore WlOutput);
+
+fn poner(v: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let c = Connection::connect_to_env()?;
+    let (globales, mut cola) = registry_queue_init::<E>(&c)?;
+    let q = cola.handle();
+    let g: Gestor = globales.bind(&q, 1..=1, ())?;
+    let salida: WlOutput = globales.bind(&q, 1..=1, ())?;
+    let p = g.get_output_power(&salida, &q, ());
+    p.set_mode(if v { Mode::On } else { Mode::Off });
+    let mut e = E { fallo: false };
+    cola.roundtrip(&mut e)?;
+    p.destroy();
+    c.flush()?;
+    if e.fallo { Err("el compositor no cambió la pantalla".into()) } else { Ok(()) }
+}
+
+pub fn encender(v: bool) -> Result<(), String> {
+    static TURNO: Mutex<()> = Mutex::new(());
+    let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
+    if ENCENDIDA.load(Ordering::Relaxed) == v {
+        return Ok(());
+    }
+    // La interfaz tapa los toques antes de apagar y los devuelve después de encender.
+    if !v {
+        // Apagar bloquea, y antes: al volver nunca se ve lo que había.
+        clave::cerrar();
+        emitir(json!({"t": "pantalla", "v": false}));
+    }
+    uso();
+    let r = poner(v);
+    if r.is_ok() {
+        ENCENDIDA.store(v, Ordering::Relaxed);
+    }
+    emitir(json!({"t": "pantalla", "v": ENCENDIDA.load(Ordering::Relaxed)}));
+    r.map_err(|e| {
+        eprintln!("libilos: pantalla: {e}");
+        "No se pudo cambiar la pantalla.".into()
+    })
+}
+
+/// Enciende la pantalla para que se vea un aviso. Sigue bloqueada y se apaga pronto si nadie la toca.
+pub fn despertar() {
+    if std::env::var_os("LIBILOS_BOTONES").is_some() && !ENCENDIDA.load(Ordering::Relaxed) && encender(true).is_ok() {
+        PLAZO.store(VISTAZO, Ordering::Relaxed);
+    }
+}
+
+/// Lee solo los botones y la pantalla táctil del equipo, nunca un teclado conectado.
+pub fn vigilar_botones() {
+    if std::env::var_os("LIBILOS_BOTONES").is_none() {
+        return;
+    }
+    hilo("reposo", reposo);
+    let Ok(d) = fs::read_dir("/sys/class/input") else { return };
+    for x in d.flatten() {
+        let n = x.file_name().to_string_lossy().into_owned();
+        let nombre = fs::read_to_string(x.path().join("device/name")).unwrap_or_default().to_lowercase();
+        if n.starts_with("event") && nombre.contains("touchscreen") {
+            let n = n.clone();
+            hilo("tactil", move || {
+                // Solo cuándo hubo un toque; no se mira dónde.
+                let mut b = [0u8; 24 * 64];
+                if let Ok(mut f) = File::open(format!("/dev/input/{n}")) {
+                    while f.read(&mut b).is_ok_and(|k| k > 0) {
+                        uso();
+                    }
+                }
+            });
+        }
+        if n.starts_with("event") && ["pwrkey", "resin", "gpio-keys"].iter().any(|k| nombre.contains(k)) {
+            hilo("botones", move || {
+                if let Err(e) = leer(&format!("/dev/input/{n}")) {
+                    eprintln!("libilos: botones {n}: {e}");
+                }
+            });
+        }
+    }
+}
+
+fn reposo() {
+    uso();
+    loop {
+        std::thread::sleep(Duration::from_secs(5));
+        if llamadas::en_curso() {
+            uso();
+        }
+        if ENCENDIDA.load(Ordering::Relaxed) && ahora().saturating_sub(ULTIMO.load(Ordering::Relaxed)) >= PLAZO.load(Ordering::Relaxed) {
+            let _ = encender(false);
+        }
+    }
+}
+
+fn leer(ruta: &str) -> std::io::Result<()> {
+    let mut f = File::open(ruta)?;
+    let mut desde: Option<Instant> = None;
+    let mut gastado: Option<u16> = None;
+    // struct input_event de 64 bits: hora (16), tipo (2), código (2), valor (4).
+    let mut b = [0u8; 24];
+    loop {
+        f.read_exact(&mut b)?;
+        uso();
+        let tipo = u16::from_ne_bytes([b[16], b[17]]);
+        let codigo = u16::from_ne_bytes([b[18], b[19]]);
+        let valor = i32::from_ne_bytes([b[20], b[21], b[22], b[23]]);
+        // Mientras timbra, el primer toque de cualquier botón solo calla el timbre.
+        if tipo == 1 && valor == 1 && [114, 115, 116].contains(&codigo) && llamadas::callar_timbre() {
+            gastado = Some(codigo);
+        }
+        // Mantenerlo pulsado o soltarlo tampoco hace nada más.
+        if tipo == 1 && gastado == Some(codigo) {
+            if valor == 0 {
+                gastado = None;
+            }
+            continue;
+        }
+        match (tipo, codigo, valor) {
+            (1, 116, 1) => desde = Some(Instant::now()),
+            // La pulsación larga es de systemd: apaga el equipo.
+            (1, 116, 0) if desde.take().is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) => {
+                let _ = encender(!ENCENDIDA.load(Ordering::Relaxed));
+            }
+            (1, 115, 1 | 2) => sistema::volumen_paso(5),
+            (1, 114, 1 | 2) => sistema::volumen_paso(-5),
+            _ => {}
+        }
+    }
+}

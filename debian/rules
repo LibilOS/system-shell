@@ -1,0 +1,23 @@
+#!/usr/bin/make -f
+export CARGO_TARGET_DIR ?= $(CURDIR)/target
+%:
+	dh $@
+override_dh_auto_configure:
+override_dh_auto_clean:
+override_dh_auto_build:
+	cargo build --release --locked
+	cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNUCLEO=$(CARGO_TARGET_DIR)/release/liblibilos_nucleo.a
+	cmake --build build
+override_dh_auto_test:
+	cargo test --release --locked
+override_dh_auto_install:
+	install -D -m755 -t debian/libilos-shell/usr/lib/libilos $(addprefix $(CARGO_TARGET_DIR)/release/,libilos-clave)
+	install -D -m755 build/libilos-shell debian/libilos-shell/usr/bin/libilos-shell
+	install -m755 sesion/sesion debian/libilos-shell/usr/lib/libilos/sesion
+	install -D -m644 sesion/libilos-sesion.pam debian/libilos-shell/etc/pam.d/libilos-sesion
+	install -D -m644 fuentes/OFL.txt debian/libilos-shell/usr/share/doc/libilos-shell/copyright-Gabarito
+# Los servicios los activa postinst; actualizar no los reinicia, para no cortar una llamada ni la pantalla.
+override_dh_installsystemd:
+override_dh_installsystemduser:
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
