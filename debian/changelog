@@ -1,3 +1,9 @@
+libilos-shell (0.5.2) trixie; urgency=medium
+
+  * En una llamada, la pantalla se apaga al acercar el teléfono a la oreja.
+
+ -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 15:00:00 -0600
+
 libilos-shell (0.5.1) trixie; urgency=medium
 
   * Las apps ya no heredan privilegios de la sesión: Navegador y las apps Flatpak vuelven a abrir páginas.

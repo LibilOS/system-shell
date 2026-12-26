@@ -28,6 +28,10 @@ fn actual() -> Option<Una> {
 pub fn en_curso() -> bool {
     actual().is_some()
 }
+/// Marcando, hablando o en espera: el teléfono puede ir a la oreja. Timbrando, no.
+pub fn hablando() -> bool {
+    actual().is_some_and(|u| matches!(u.estado, 1 | 2 | 4 | 5))
+}
 fn poner_actual(u: Option<Una>) {
     *ACTUAL.lock().unwrap_or_else(|e| e.into_inner()) = u;
 }

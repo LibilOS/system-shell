@@ -1,5 +1,5 @@
-//! Brillo y giro automáticos, con los sensores que ofrece iio-sensor-proxy.
-use crate::{ajustes, bus, clave, emitir, pantalla, sistema};
+//! Brillo y giro automáticos, y pantalla apagada junto a la oreja. Los sensores los ofrece libilos-sensores.
+use crate::{ajustes, bus, clave, emitir, llamadas, pantalla, sistema};
 use serde_json::json;
 use std::{process::{Command, Stdio}, sync::{atomic::{AtomicBool, Ordering}, Mutex}, thread::sleep, time::{Duration, Instant}};
 use zbus::blocking::Connection;
@@ -92,6 +92,29 @@ pub fn vigilar() {
                 puesto = o;
                 emitir(json!({"t": "giro", "v": o}));
             }
+        }
+    }
+}
+/// Solo en llamada, y solo cuando pasa de lejos a cerca: si alguien la enciende con el botón, se queda encendida.
+pub fn vigilar_oreja() {
+    let (mut pedido, mut antes) = (false, false);
+    loop {
+        sleep(Duration::from_millis(if pedido { 250 } else { 1000 }));
+        let q = llamadas::hablando();
+        if !q && !pedido {
+            continue;
+        }
+        let Ok(c) = bus::sistema() else { continue };
+        if q != pedido {
+            pedir(&c, "Proximity", q);
+        }
+        let p = if q { bus::props(&c, S, R, S) } else { Ok(Default::default()) };
+        // Sin servicio se enciende la pantalla y se vuelve a pedir.
+        pedido = q && p.is_ok();
+        let ya = p.is_ok_and(|p| bus::si(&p, "HasProximity") && bus::si(&p, "ProximityNear"));
+        if ya != antes {
+            pantalla::oreja(ya);
+            antes = ya;
         }
     }
 }

@@ -75,7 +75,27 @@ fn poner(v: bool) -> Result<(), Box<dyn std::error::Error>> {
     if e.fallo { Err("el compositor no cambió la pantalla".into()) } else { Ok(()) }
 }
 
+/// La apagó la oreja durante una llamada; al separarla vuelve.
+static OREJA: AtomicBool = AtomicBool::new(false);
 pub fn encender(v: bool) -> Result<(), String> {
+    OREJA.store(false, Ordering::Relaxed);
+    cambiar(v, true)
+}
+/// En una llamada, la pantalla se apaga al acercarla a la oreja. No bloquea: al separarla se sigue donde estaba.
+pub fn oreja(cerca: bool) {
+    if ventana() {
+        return;
+    }
+    if cerca && ENCENDIDA.load(Ordering::Relaxed) {
+        OREJA.store(true, Ordering::Relaxed);
+        if cambiar(false, false).is_err() {
+            OREJA.store(false, Ordering::Relaxed);
+        }
+    } else if !cerca && OREJA.swap(false, Ordering::Relaxed) {
+        let _ = cambiar(true, false);
+    }
+}
+fn cambiar(v: bool, bloquea: bool) -> Result<(), String> {
     static TURNO: Mutex<()> = Mutex::new(());
     let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
     if ENCENDIDA.load(Ordering::Relaxed) == v {
@@ -89,7 +109,9 @@ pub fn encender(v: bool) -> Result<(), String> {
     // La interfaz tapa los toques antes de apagar y los devuelve después de encender.
     if !v {
         // Apagar bloquea, y antes: al volver nunca se ve lo que había.
-        clave::cerrar();
+        if bloquea {
+            clave::cerrar();
+        }
         emitir(json!({"t": "pantalla", "v": false}));
     }
     uso();

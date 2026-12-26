@@ -63,6 +63,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("teclado", teclado::vigilar);
     hilo("apps", apps::vigilar);
     hilo("sensores", sensores::vigilar);
+    hilo("oreja", sensores::vigilar_oreja);
     hilo("copiado", palabras::vigilar);
 }
 
