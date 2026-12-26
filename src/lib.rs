@@ -10,6 +10,7 @@ mod gustos;
 mod llamadas;
 mod pantalla;
 mod red;
+mod sensores;
 mod sistema;
 mod teclado;
 mod ventanas;
@@ -60,6 +61,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("avisos", avisos::vigilar);
     hilo("teclado", teclado::vigilar);
     hilo("apps", apps::vigilar);
+    hilo("sensores", sensores::vigilar);
 }
 
 /// # Safety
@@ -106,7 +108,15 @@ fn ejecutar(v: Value) {
         }
         "abrir" => apps::abrir(&s("id"), &s("accion")),
         "ventana" => ventanas::orden(&s("accion"), n("id") as u32),
-        "brillo" => sistema::brillo(n("v")),
+        "brillo" => {
+            sensores::a_mano(n("v"));
+            sistema::brillo(n("v"))
+        }
+        "girar" => ajustes::poner(&json!({"girar": b("v")})),
+        "en_app" => {
+            sensores::en_app(b("v"));
+            Ok(())
+        }
         "volumen" => sistema::volumen(n("v")),
         "linterna" => sistema::linterna(b("v")),
         "bloquear" => sistema::bloquear(),
@@ -152,7 +162,7 @@ fn ejecutar(v: Value) {
         eprintln!("libilos: {} falló: {e}", s("o"));
         aviso(&bus::explicar(&e));
     }
-    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "avion", "compartir", "ahorro", "ubicacion", "silencio", "grabar"].contains(&s("o").as_str()) {
+    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "avion", "compartir", "ahorro", "ubicacion", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
         std::thread::sleep(std::time::Duration::from_millis(350));
         sistema::publicar();
     }

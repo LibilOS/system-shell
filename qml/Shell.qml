@@ -34,6 +34,7 @@ QtObject {
     property var notas: []
     property var nota: null              // la que se muestra encima
     onAfueraChanged: if (afuera) Teclado.cerrar()
+    onEnAppChanged: nucleo.orden({ o: "en_app", v: enApp })
     readonly property QtObject parte9: Timer { id: notaFin; interval: 6000; onTriggered: shell.nota = null }
     readonly property QtObject parte10: Timer { id: tecladoFin; interval: 150; onTriggered: Teclado.soltar() }
     readonly property QtObject parte11: Connections { target: Teclado; function onEnviar(orden) { nucleo.orden(orden) } }

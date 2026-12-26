@@ -9,7 +9,10 @@ use std::time::Duration;
 use std::{fs, thread};
 
 const LUZ: &str = "/sys/class/leds/white:flash/brightness";
-const PANTALLA: &str = "/sys/class/backlight/backlight";
+/// En los ensayos se usa una carpeta corriente en vez del control real.
+fn luz_pantalla() -> String {
+    std::env::var("LIBILOS_BRILLO").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "/sys/class/backlight/backlight".into())
+}
 /// Mientras no se confirme que está abierto, se considera bloqueado.
 static BLOQUEADO: AtomicBool = AtomicBool::new(true);
 
@@ -78,8 +81,8 @@ fn leer_volumen() -> (i64, bool) {
 pub fn publicar() {
     static TURNO: Mutex<()> = Mutex::new(());
     let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
-    let max = numero(&format!("{PANTALLA}/max_brightness")).max(1.0);
-    let brillo = (numero(&format!("{PANTALLA}/brightness")) / max * 100.0).round();
+    let max = numero(&format!("{}/max_brightness", luz_pantalla())).max(1.0);
+    let brillo = (numero(&format!("{}/brightness", luz_pantalla())) / max * 100.0).round();
     let (vol, mudo) = leer_volumen();
     crate::equipo::revisar();
     let mut e = crate::equipo::estado();
@@ -93,18 +96,21 @@ pub fn publicar() {
 }
 
 pub fn leer_brillo() -> f64 {
-    numero(&format!("{PANTALLA}/brightness")) / numero(&format!("{PANTALLA}/max_brightness")).max(1.0) * 100.0
+    numero(&format!("{}/brightness", luz_pantalla())) / numero(&format!("{}/max_brightness", luz_pantalla())).max(1.0) * 100.0
 }
 pub fn silenciar(v: bool) -> Result<(), String> {
     pactl(&["set-sink-mute", "@DEFAULT_SINK@", if v { "1" } else { "0" }]).map(|_| ())
 }
 pub fn brillo(v: f64) -> Result<(), String> {
-    let max = numero(&format!("{PANTALLA}/max_brightness"));
+    let max = numero(&format!("{}/max_brightness", luz_pantalla()));
     if max < 1.0 {
         return Err("No se encontró el control de brillo.".into());
     }
     // Nunca del todo oscuro: habría que adivinar dónde tocar para volver.
     let v = (v.clamp(3.0, 100.0) / 100.0 * max).round() as u32;
+    if luz_pantalla().starts_with("/tmp/") {
+        return std::fs::write(format!("{}/brightness", luz_pantalla()), v.to_string()).map_err(|e| e.to_string());
+    }
     let c = bus::sistema()?;
     let u = bus::props(&c, "org.freedesktop.login1", "/org/freedesktop/login1/user/self", "org.freedesktop.login1.User")?;
     let (_, sesion) = u.get("Display").and_then(|d| d.downcast_ref::<zbus::zvariant::Structure>().ok()).and_then(|s| {

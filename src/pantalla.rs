@@ -135,6 +135,9 @@ pub fn vigilar_botones() {
     }
 }
 
+pub fn encendida() -> bool {
+    ENCENDIDA.load(Ordering::Relaxed)
+}
 /// Una app pidió no apagar la pantalla: un video, un mapa con ruta, una transmisión.
 fn en_uso() -> bool {
     let d = "org.freedesktop.login1";

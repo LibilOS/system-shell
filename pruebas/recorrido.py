@@ -15,7 +15,7 @@ arr((60, 330), (155, 330)); foto('03-carpeta-hecha'); ve('Listo'); igual([x['k']
 toca('Listo'); punto(60, 330); foto('04-carpeta'); ve('Reloj', 'Notas'); punto(200, 60)
 larga('Carpeta'); toca('Cambiar nombre'); foto('05-nombre'); teclas('diario'); toca('Guardar'); ve('diario'); igual([x.get('n') for x in dis()['paginas'][0] if x['k'] == 'carpeta'], ['Diario'], 'nombre'); print('nombre', [x.get('n') for x in dis()['paginas'][0] if x['k'] == 'carpeta'])
 # hueco vacío: edición
-larga2 = pide(p=[[200, 600]], fin=700); time.sleep(1.1); ve('Agregar'); foto('06-edicion')
+larga2 = pide(p=[[350, 572]], fin=700); time.sleep(1.1); ve('Agregar'); foto('06-edicion')
 toca('Agregar', 0); ve('Widget', 'Contacto'); foto('07-agregar'); toca('Widget', 0); foto('08-widgets'); 
 toca('Batería'); time.sleep(.5); foto('09-con-widget'); igual(sum(x['k'] == 'widget' for x in dis()['paginas'][0]), 3, 'widgets')
 toca('Agregar', 0); toca('Página web'); teclas('debian.org'); toca('Agregar', None); time.sleep(.4); foto('10-web'); ve('debian.org'); toca('Listo')

@@ -8,6 +8,6 @@ Rules-Requires-Root: no
 
 Package: libilos-shell
 Architecture: arm64
-Depends: ${shlibs:Depends}, ${misc:Depends}, phoc, layer-shell-qt, qt6-wayland, qt6-svg-plugins, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-shapes, pulseaudio-utils, grim, wf-recorder, wlsunset, libglib2.0-bin, librsvg2-common, libgtk-4-media-gstreamer, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, dbus-user-session, libpam-systemd
+Depends: ${shlibs:Depends}, ${misc:Depends}, phoc, layer-shell-qt, qt6-wayland, qt6-svg-plugins, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-shapes, pulseaudio-utils, grim, wf-recorder, wlsunset, wlr-randr, iio-sensor-proxy, libglib2.0-bin, librsvg2-common, libgtk-4-media-gstreamer, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, dbus-user-session, libpam-systemd
 Description: Interfaz de LibilOS
  Shell Mosaico y la sesión que la abre al encender el equipo.

@@ -1,5 +1,5 @@
 //! Funciones del panel que no son de red ni de sonido: modo avión, ahorro, capturas y grabación.
-use crate::{ajustes, emitir, pantalla, red, sistema};
+use crate::{ajustes, emitir, pantalla, red, sensores, sistema};
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, process::{Child, Command, Stdio}, sync::Mutex, thread::sleep, time::Duration};
 
@@ -12,8 +12,8 @@ pub fn estado() -> Value {
     let a = ajustes::leer();
     json!({"avion": !a["avion"].is_null(), "ahorro": a["ahorro"] == true, "ubicacion": a["ubicacion"] == true,
         "grabando": GRABA.lock().unwrap_or_else(|e| e.into_inner()).is_some(),
-        // El giro automático necesita el sensor de movimiento, que aún no está listo en este equipo.
-        "puede": {"girar": false, "grabar": hay("wf-recorder"), "captura": hay("grim")}})
+        "girar": a["girar"] == true,
+        "puede": {"girar": sensores::hay_giro(), "grabar": hay("wf-recorder"), "captura": hay("grim")}})
 }
 /// Apaga las tres radios y recuerda cuáles estaban encendidas para devolverlas.
 pub fn avion(v: bool) -> Result<(), String> {
