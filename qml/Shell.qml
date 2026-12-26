@@ -13,7 +13,7 @@ QtObject {
     property int candadoEspera: 0
     onCandadoChanged: {
         nucleo.teclado(principal, candado)
-        if (!candado) return
+        if (!candado) { bienvenida(); return }
         cerrarPregunta()
         Teclado.cerrar(); panel = false; esperando = null; avisoTexto = ""; banner = false; nota = null
         if (llamada && llamada.estado === "entrante") verLlamada = true
