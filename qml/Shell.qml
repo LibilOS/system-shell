@@ -11,20 +11,17 @@ QtObject {
     property string candadoTipo: ""      // "pin", "clave" o nada
     property int candadoFallos: 0
     property int candadoEspera: 0
-    property var claveModo: ({ quitar: false, tipo: "pin" })
     onCandadoChanged: {
         nucleo.teclado(principal, candado)
         if (!candado) return
+        cerrarPregunta()
         Teclado.cerrar(); panel = false; esperando = null; avisoTexto = ""; banner = false; nota = null
-        if (pantalla === "clave") atras()
         if (llamada && llamada.estado === "entrante") verLlamada = true
     }
     readonly property QtObject parte8: Timer { interval: 1000; repeat: true; running: shell.candadoEspera > 0; onTriggered: shell.candadoEspera-- }
-    function ponerClave(tipo, quitar) { claveModo = { tipo: tipo, quitar: !!quitar }; ir("clave") }
     property bool apagada: false         // pantalla apagada con el botón
     property bool afuera: false          // hay una app del sistema delante
     property string pantalla: "inicio"
-    property string seccion: ""
     property var pila: []
     property bool panel: false
     property var estado: ({})
@@ -32,12 +29,8 @@ QtObject {
     property var modem: red.modem || ({})
     property var apps: []
     property var ventanas: []
-    property var redes: []
-    property bool buscandoRedes: false
     property var pantallas: []
     property bool buscandoPantallas: false
-    property var conexion: ({})
-    property var registro: []
     property var notas: []
     property var nota: null              // la que se muestra encima
     onAfueraChanged: if (afuera) Teclado.cerrar()
@@ -56,6 +49,44 @@ QtObject {
         if (v || !tiene) abrir(a); else { esperando = a; abriendo.restart() }
     }
     property bool noMolestar: false
+    // Inicio, widgets y datos de otras apps
+    property var guardado: null          // disposición elegida; sin ella vale la de fábrica
+    property bool guardadoListo: false
+    readonly property var disposicion: guardado ? guardado : Catalogo.fabrica(apps)
+    property var widgets: ({})
+    property var contactos: []
+    property var medios: null
+    property real proxima: 0             // hora de la próxima alarma, en segundos
+    property var alarma: null            // la que está sonando
+    property var previas: ({})
+    property var trasAbrir: null         // lo que se pidió desde el bloqueo
+    function guardarInicio(d) { guardado = d; nucleo.orden({ o: "guardar_inicio", v: d }) }
+    function paginaNueva() { const d = JSON.parse(JSON.stringify(disposicion)); d.paginas.push([]); guardado = d }
+    function agregarInicio(it) { const d = JSON.parse(JSON.stringify(disposicion)); d.paginas[d.paginas.length - 1].push(it); guardarInicio(d) }
+    function appPorId(id) { return apps.find(a => a.id === id) || null }
+    function abrirPropia(n) { const a = apps.find(x => x.pieza === n); if (a) { afuera = false; abrir(a) } else if (n === "Transmitir") { afuera = false; ir("transmitir") } else avisar(n + " no está instalada.") }
+    function abrirEn(id, v) { const a = appPorId(id); if (!a) { avisar("Esa app no está instalada."); return } panel = false; esperando = a; abriendo.restart(); nucleo.orden({ o: "abrir_en", id: id, v: v }) }
+    function abrirAtajo(it) {
+        if (it.tipo === "accion") { const a = appPorId(it.id); if (!a) { avisar("Esa app ya no está instalada."); return } esperando = a; abriendo.restart(); nucleo.orden({ o: "abrir", id: it.id, accion: it.accion }) }
+        else if (it.tipo === "contacto") preguntar({ titulo: it.n, texto: it.u, opciones: [{ n: "Llamar", i: Iconos.llamar, f: () => llamar(it.u) }, { n: "Mensaje", i: Iconos.mensaje, f: () => nucleo.orden({ o: "direccion", v: "sms:" + it.u }) }] })
+        else nucleo.orden({ o: "direccion", v: it.u })
+    }
+    function opcionesContacto(c) { if (!c.numeros.length) { avisar("Ese contacto no tiene número."); return } abrirAtajo({ tipo: "contacto", n: c.nombre, u: c.numeros[0][0] }) }
+    function buscarWeb(t) { nucleo.orden({ o: "direccion", v: "https://duckduckgo.com/?q=" + encodeURIComponent(t) }) }
+    function ajustar(s) { const a = apps.find(x => x.id === "org.libilos.Ajustes.desktop"); panel = false; if (a && s) abrirEn(a.id, s); else if (a) { afuera = false; abrir(a) } else avisar("Ajustes no está instalada.") }
+    // Mantener pulsada una app: sus acciones, y lo que agregue cada pantalla.
+    function menuApp(a, otras) {
+        if (!a) return
+        preguntar({ titulo: a.nombre, opciones: (a.acciones || []).map(x => ({ n: x.n, i: Iconos.compartir, f: () => abrirAtajo({ tipo: "accion", id: a.id, accion: x.k }) })).concat(otras || []).concat([{ n: "Información de la app", i: Iconos.info, f: () => ajustar("app=" + a.id) }]) })
+    }
+    function preguntar(o) { principal.dialogo.abrir(o) }
+    function cerrarPregunta() { principal.dialogo.cerrar() }
+    // El nombre del contacto, si está; si no, el número.
+    function nombreDe(n) { if (!n) return "Número oculto"; const k = n.replace(/\D/g, "").slice(-10), c = k.length > 6 ? contactos.find(x => x.numeros.some(y => y[1].slice(-10) === k)) : null; return c ? c.nombre : n }
+    function modoAvisos(id) { return (Tema.a.avisosApps || {})[id] || "si" }
+    function ponerAvisos(id, v) { const o = Object.assign({}, Tema.a.avisosApps || {}); if (v === "si") delete o[id]; else o[id] = v; Tema.poner("avisosApps", o); avisar(v === "no" ? "Esta app ya no enviará avisos." : v === "callada" ? "Sus avisos llegarán sin sonido." : "Avisos permitidos.") }
+    readonly property QtObject parte13: Timer { id: captura; interval: 450; onTriggered: nucleo.orden({ o: "capturar" }) }
+    function capturar() { panel = false; captura.restart() }
     property var llamada: null
     property bool verLlamada: false
     property bool banner: false
@@ -72,12 +103,13 @@ QtObject {
     }
     function atras() {
         if (Teclado.abierto) { Teclado.cerrar(); return }
+        if (principal.dialogo.visible) { cerrarPregunta(); return }
         if (panel) { panel = false; return }
         if (verLlamada) { verLlamada = false; return }
         if (!pila.length) { pantalla = "inicio"; return }
         const p = pila[pila.length - 1]; pila = pila.slice(0, -1); pantalla = p
     }
-    function inicio() { afuera = false; verLlamada = false; panel = false; pila = []; pantalla = "inicio"; Teclado.cerrar() }
+    function inicio() { cerrarPregunta(); afuera = false; verLlamada = false; panel = false; pila = []; pantalla = "inicio"; Teclado.cerrar() }
     function avisar(t) { avisoTexto = t; avisoFin.restart() }
     property string avisoTexto: ""
     readonly property QtObject parte1: Timer { id: avisoFin; interval: 3200; onTriggered: shell.avisoTexto = "" }
@@ -104,14 +136,23 @@ QtObject {
         target: nucleo
         function onEvento(m) { if (nucleo.depura) console.log(JSON.stringify(m).slice(0, 300), shell.completa, principal.visible)
             switch (m.t) {
-            case "prueba": if (nucleo.depura) { if (m.ir) { inicio(); seccion = m.seccion || ""; ir(m.ir) } if (m.tema) Tema.cargar(m.tema) } break
+            case "prueba": if (nucleo.depura) { if (m.ir) { inicio(); ir(m.ir) } if (m.tema) Tema.cargar(m.tema) } break
             case "ajustes": Tema.cargar(m.v); break
+            case "inicio": shell.guardado = m.v && m.v.paginas ? m.v : null; shell.guardadoListo = true; break
+            case "widgets": shell.widgets = m.v; break
+            case "contactos": shell.contactos = m.v; break
+            case "medios": shell.medios = m.v || null; break
+            case "proxima": shell.proxima = m.v; break
+            case "alarma": shell.alarma = m.v && m.v.titulo !== undefined ? m.v : null; if (shell.alarma) { shell.panel = false; nucleo.orden({ o: "pantalla", v: true }) } break
+            case "previa": { const o = Object.assign({}, shell.previas); o[m.id] = m.ruta; shell.previas = o; break }
+            case "captura": shell.avisar(m.ruta.endsWith(".mp4") ? "Grabación guardada en Videos." : "Captura guardada en Imágenes."); break
             case "bloqueo":
                 shell.bloqueado = m.v
                 if (m.v) { Teclado.cerrar(); shell.panel = false }
                 break
             case "candado":
                 shell.candadoTipo = m.tipo; shell.candadoFallos = m.fallos || 0; shell.candadoEspera = m.espera || 0; shell.candado = m.v
+                if (!m.v && shell.trasAbrir) { const f = shell.trasAbrir; shell.trasAbrir = null; Qt.callLater(f) }
                 break
             case "pantalla": shell.apagada = !m.v; break
             case "volumen": shell.avisar("Volumen " + m.v + " %"); break
@@ -125,20 +166,15 @@ QtObject {
                 if (!m.v.length) shell.afuera = false
                 break
             }
-            case "redes": shell.redes = m.v; shell.buscandoRedes = m.buscando; break
             case "pantallas": shell.pantallas = m.v; shell.buscandoPantallas = m.buscando; break
-            case "conexion":
-                shell.conexion = m
-                if (m.estado === "lista") shell.avisar("Conectado a " + m.ssid)
-                if (m.estado === "error") shell.avisar(m.motivo)
-                break
-            case "registro": shell.registro = m.v; break
             case "notificacion":
             {
+                const modo = shell.modoAvisos(shell.appDe(m).id)
+                if (modo === "no") { nucleo.orden({ o: "nota", id: m.id, accion: "" }); break }
                 const n = Object.assign({ hora: Date.now() }, m), igual = x => m.id > 0 && x.id === m.id
                 const nueva = !shell.notas.some(igual)
                 if (!m.pasajera) shell.notas = [n].concat(shell.notas.filter(x => !igual(x))).slice(0, 30)
-                if (shell.noMolestar || m.urgencia === 0) break
+                if (shell.noMolestar || m.urgencia === 0 || modo === "callada") break
                 if (!shell.candado && !shell.apagada && !shell.panel && !shell.verLlamada) { shell.nota = n; notaFin.restart() }
                 if (nueva) nucleo.orden({ o: "avisar" })
                 break
@@ -164,9 +200,9 @@ QtObject {
     }
 
     // La ventana completa se ve en la Shell, con una llamada o con el panel abierto sobre una app.
-    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || esperando !== null)
+    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || esperando !== null || alarma !== null)
     // Un aviso sobre una app no la mueve ni le quita los toques.
-    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null) && !panel && !verLlamada && !esperando
+    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null) && !panel && !verLlamada && !esperando && !alarma
     readonly property bool sobra: !Teclado.pedido && !!actual && Catalogo.conTeclas.includes(minimo(actual.app))
     readonly property bool enApp: !bloqueado && afuera && (!completa || soloAviso)
     readonly property QtObject parte5: Principal { id: principal; objectName: "principal"; visible: false; sh: shell }

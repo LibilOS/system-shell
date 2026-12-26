@@ -1,3 +1,13 @@
+libilos-shell (0.5.0) trixie; urgency=medium
+
+  * Inicio con páginas, carpetas, widgets y atajos.
+  * Recientes en cuatro vistas, con apps fijadas e imagen de cada app.
+  * Panel editable, control de música, capturas y grabación de pantalla.
+  * Bloqueo con portada, widgets, atajos y privacidad de los avisos.
+  * Los ajustes pasan a su propia app.
+
+ -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 02:00:00 -0600
+
 libilos-shell (0.4.1) trixie; urgency=medium
 
   * Primera versión en su propio repositorio.

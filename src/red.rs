@@ -50,7 +50,8 @@ pub fn estado() -> Json {
     json!({
         "wifi": si(&g, "WirelessEnabled"), "ssid": red, "fuerza": fuerza,
         "internet": u32_(&g, "Connectivity") == 4 || fase == "conectados",
-        "datos": datos, "fase": fase, "modem": m, "bt": bt(&c).map(|(_, e)| e), 
+        "datos": datos, "fase": fase, "modem": m, "bt": bt(&c).map(|(_, e)| e), "bt_nombre": bt_conectado(&c),
+        "compartir": activa_compartida(&c).is_some()
     })
 }
 
@@ -116,6 +117,63 @@ pub fn datos(v: bool) -> Result<(), String> {
 fn bt(c: &Connection) -> Option<(String, bool)> {
     let o = bus::objetos(c, "org.bluez", "/").ok()?;
     o.iter().find_map(|(p, i)| i.get("org.bluez.Adapter1").map(|a| (p.to_string(), si(a, "Powered"))))
+}
+/// Nombre del aparato conectado, para mostrarlo en el panel.
+fn bt_conectado(c: &Connection) -> String {
+    bus::objetos(c, "org.bluez", "/").ok().and_then(|o| o.values().filter_map(|i| i.get("org.bluez.Device1")).find(|d| si(d, "Connected")).map(|d| texto(d, "Alias"))).unwrap_or_default()
+}
+/// Modo avión: el módem deja de transmitir, pero sigue presente.
+pub fn antena(v: bool) -> Result<(), String> {
+    let c = bus::sistema()?;
+    let Ok(o) = bus::objetos(&c, MM, "/org/freedesktop/ModemManager1") else { return Ok(()) };
+    for p in o.iter().filter(|(_, i)| i.contains_key("org.freedesktop.ModemManager1.Modem")).map(|(p, _)| p.to_string()) {
+        let m = bus::proxy(&c, MM, &p, "org.freedesktop.ModemManager1.Modem")?;
+        // 2 es bajo consumo y 3, encendido.
+        if v {
+            m.call::<_, _, ()>("SetPowerState", &(3u32,)).map_err(|e| e.to_string())?;
+            m.call::<_, _, ()>("Enable", &(true,)).map_err(|e| e.to_string())?;
+        } else {
+            m.call::<_, _, ()>("Enable", &(false,)).map_err(|e| e.to_string())?;
+            m.call::<_, _, ()>("SetPowerState", &(2u32,)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+/// La red que comparte este teléfono se guarda con este nombre; Ajustes le cambia nombre y clave.
+const COMPARTIDA: &str = "libilos-compartir";
+fn activa_compartida(c: &Connection) -> Option<String> {
+    let l: Vec<OwnedObjectPath> = bus::props(c, NM, RUTA, NM).ok()?.get("ActiveConnections")?.try_clone().ok()?.try_into().ok()?;
+    l.into_iter().map(|x| x.to_string()).find(|p| bus::props(c, NM, p, "org.freedesktop.NetworkManager.Connection.Active").is_ok_and(|x| texto(&x, "Id") == COMPARTIDA))
+}
+pub fn compartir(v: bool) -> Result<(), String> {
+    let c = bus::sistema()?;
+    let nm = bus::proxy(&c, NM, RUTA, NM)?;
+    if !v {
+        let Some(a) = activa_compartida(&c) else { return Ok(()) };
+        return nm.call::<_, _, ()>("DeactivateConnection", &(ObjectPath::try_from(a).map_err(|e| e.to_string())?,)).map_err(|e| e.to_string());
+    }
+    let d = dispositivo(&c, 2).ok_or("No se encontró el Wi-Fi del equipo.")?;
+    let rutas: Vec<OwnedObjectPath> = bus::proxy(&c, NM, "/org/freedesktop/NetworkManager/Settings", "org.freedesktop.NetworkManager.Settings")?.call("ListConnections", &()).map_err(|e| e.to_string())?;
+    let mia = rutas.into_iter().find(|p| {
+        let s: Result<HashMap<String, Props>, _> = bus::proxy(&c, NM, p, "org.freedesktop.NetworkManager.Settings.Connection").and_then(|x| x.call("GetSettings", &()).map_err(|e| e.to_string()));
+        s.is_ok_and(|s| s.get("connection").is_some_and(|x| texto(x, "id") == COMPARTIDA))
+    });
+    let (dp, nada) = (ObjectPath::try_from(d.as_str()).map_err(|e| e.to_string())?, ObjectPath::try_from("/").map_err(|e| e.to_string())?);
+    if let Some(m) = mia {
+        return nm.call::<_, _, OwnedObjectPath>("ActivateConnection", &(m, dp, nada)).map(|_| ()).map_err(|e| e.to_string());
+    }
+    // Clave de doce letras y números sin los que se confunden.
+    let mut b = [0u8; 12];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b)).map_err(|e| e.to_string())?;
+    let clave: String = b.iter().map(|x| b"abcdefghijkmnpqrstuvwxyz23456789"[(x % 32) as usize] as char).collect();
+    let s: HashMap<&str, HashMap<&str, Value>> = HashMap::from([
+        ("connection", HashMap::from([("type", Value::from("802-11-wireless")), ("id", Value::from(COMPARTIDA)), ("autoconnect", Value::from(false))])),
+        ("802-11-wireless", HashMap::from([("ssid", Value::from(b"LibilOS".to_vec())), ("mode", Value::from("ap")), ("band", Value::from("bg"))])),
+        ("802-11-wireless-security", HashMap::from([("key-mgmt", Value::from("wpa-psk")), ("psk", Value::from(clave)), ("proto", Value::from(vec!["rsn"])), ("pairwise", Value::from(vec!["ccmp"])), ("group", Value::from(vec!["ccmp"]))])),
+        ("ipv4", HashMap::from([("method", Value::from("shared"))])),
+        ("ipv6", HashMap::from([("method", Value::from("ignore"))])),
+    ]);
+    nm.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>("AddAndActivateConnection", &(s, dp, nada)).map(|_| ()).map_err(|e| e.to_string())
 }
 pub fn bluetooth(v: bool) -> Result<(), String> {
     let c = bus::sistema()?;

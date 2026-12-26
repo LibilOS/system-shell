@@ -13,7 +13,8 @@ Rectangle {
     Estado { id: e; sh: p.sh; width: parent.width; tinta: Tema.sobreFondo }
     Column { anchors { top: e.bottom; topMargin: 40; horizontalCenter: parent.horizontalCenter } width: parent.width - 48; spacing: 14
         Avatar { visible: !p.tonos; lado: 150; nombre: p.c.numero || ""; anchors.horizontalCenter: parent.horizontalCenter }
-        Texto { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: p.c.numero || "Número oculto"; t: 32; font.weight: Font.Bold; color: Tema.sobreFondo; wrapMode: Text.WrapAnywhere }
+        Texto { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: p.sh.nombreDe(p.c.numero); t: 32; font.weight: Font.Bold; color: Tema.sobreFondo; wrapMode: Text.WrapAnywhere }
+        Texto { visible: text !== "" && p.sh.nombreDe(p.c.numero) !== p.c.numero; width: parent.width; horizontalAlignment: Text.AlignHCenter; t: 18; color: Tema.sobreFondo; text: p.c.numero || "" }
         Texto { width: parent.width; horizontalAlignment: Text.AlignHCenter; t: 20; color: Tema.sobreFondo; text: ({ marcando: "Llamando", sonando: "Está sonando", entrante: "Llamada entrante", espera: "En espera" })[p.c.estado] || Math.floor(p.seg / 60) + ":" + String(p.seg % 60).padStart(2, "0") } }
     Grid { visible: p.tonos; anchors { bottom: ops.top; bottomMargin: 20; horizontalCenter: parent.horizontalCenter } columns: 3; spacing: 10
         Repeater { model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]; Pieza { required property string modelData; r: 25; width: 96; height: 62; color: Tema.teclaPin; Texto { anchors.centerIn: parent; text: modelData; font.pixelSize: 28; font.weight: Font.DemiBold; color: "#FFFFFF" } Toque { onToque: nucleo.orden({ o: "tono", v: modelData }) } } } }

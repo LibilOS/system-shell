@@ -5,12 +5,14 @@ import "datos.js" as Datos
 // Único lugar con colores, medidas y duraciones. Los ajustes del usuario se aplican aquí.
 QtObject {
     id: t
-    readonly property var fabrica: ({ modo: "claro", tono: "cobalto", lista: "cuadricula", forma: "mosaico", nombres: "si", transp: 0, fondo: "piezas", texto: "normal", contraste: "no" })
+    readonly property var fabrica: ({ modo: "claro", tono: "cobalto", lista: "cuadricula", forma: "mosaico", nombres: "si", transp: 0, fondo: "piezas", texto: "normal", contraste: "no", h12: "no",
+        imagen: "", recientes: "horizontal", fijas: [], avisos: "app", reloj: "grande", atajos: ["linterna", "Cámara"], bloqueo: ["reloj"], reposo: 120,
+        panel: ["wifi", "datos", "bt", "cast", "linterna", "nm"] })
     property var a: fabrica
     function cargar(v) { a = Object.assign({}, fabrica, v) }
-    function poner(k, v) { const n = Object.assign({}, a); n[k] = v; a = n; nucleo.orden({ o: "ajustes", v: n }) }
-    function volver() { a = Object.assign({}, fabrica, { texto: a.texto, contraste: a.contraste }); nucleo.orden({ o: "ajustes", v: a }) }
-    readonly property bool cambiado: ["modo", "tono", "lista", "forma", "nombres", "transp", "fondo"].some(k => a[k] !== fabrica[k])
+    function poner(k, v) { const n = Object.assign({}, a), c = {}; n[k] = v; c[k] = v; a = n; nucleo.orden({ o: "ajustes", v: c }) }
+    readonly property bool h12: a.h12 === "si"
+    readonly property string imagen: a.fondo === "imagen" && a.imagen && !alto ? "file://" + encodeURI(a.imagen).replace(/#/g, "%23").replace(/\?/g, "%3F") : ""
     property int reloj: new Date().getHours()
     readonly property bool oscuro: a.modo === "oscuro" || (a.modo === "auto" && (reloj >= 19 || reloj < 7))
     readonly property bool alto: a.contraste === "si"
@@ -61,6 +63,7 @@ QtObject {
         if (c === "grana" && a.tono === "grana") c = "azul"
         return iconos[c] || iconos.loza
     }
+    function hay(n) { return !!Datos.ICONOS[n] }
     function trazo(n) { return Datos.ICONOS[n] || Datos.ICONOS["Todas las apps"] }
     function colorDe(n) { return Datos.COLOR_APP[n] || "loza" }
     readonly property var piezasAvatar: ["#F5B82E", "#A9C6F5", "#FFFFFF", "#D45872", "#6D90EC"]

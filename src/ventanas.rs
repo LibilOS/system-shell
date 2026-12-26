@@ -71,6 +71,7 @@ impl Dispatch<Asa, ()> for E {
                 }
                 asa::Event::Closed => {
                     m.v.remove(&id);
+                    crate::equipo::limpiar(|x| x == id);
                     a.destroy();
                     return true;
                 }

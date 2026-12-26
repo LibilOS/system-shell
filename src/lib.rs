@@ -3,7 +3,9 @@ mod ajustes;
 mod apps;
 mod avisos;
 mod bus;
+mod casa;
 mod clave;
+mod equipo;
 mod llamadas;
 mod pantalla;
 mod red;
@@ -46,14 +48,17 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
         return;
     }
     emitir(json!({"t": "ajustes", "v": ajustes::leer()}));
+    hilo("ajustes", ajustes::vigilar);
+    hilo("casa", casa::vigilar);
     hilo("bloqueo", sistema::vigilar_bloqueo);
     hilo("estado", sistema::vigilar_estado);
     hilo("llamadas", llamadas::vigilar);
     hilo("ventanas", ventanas::vigilar);
+    equipo::limpiar(|_| true);
     pantalla::vigilar_botones();
     hilo("avisos", avisos::vigilar);
     hilo("teclado", teclado::vigilar);
-    hilo("apps", || emitir(json!({"t": "apps", "v": apps::lista()})));
+    hilo("apps", apps::vigilar);
 }
 
 /// # Safety
@@ -88,12 +93,17 @@ fn ejecutar(v: Value) {
         "poner_clave" => clave::cambiar("poner", &v),
         "comprobar_clave" => clave::comprobar(&s("actual")),
         "quitar_clave" => clave::cambiar("quitar", &v),
-        "ajustes" => ajustes::guardar(&v["v"]),
+        "ajustes" => ajustes::poner(&v["v"]),
+        "guardar_inicio" => ajustes::guardar_inicio(&v["v"]),
+        "direccion" => apps::abrir_direccion(&s("v")),
+        "abrir_en" => apps::abrir_en(&s("id"), &s("v")),
+        "musica" => casa::musica(&s("v")),
+        "alarma" => casa::alarma(&s("v")),
         "apps" => {
             emitir(json!({"t": "apps", "v": apps::lista()}));
             Ok(())
         }
-        "abrir" => apps::abrir(&s("id")),
+        "abrir" => apps::abrir(&s("id"), &s("accion")),
         "ventana" => ventanas::orden(&s("accion"), n("id") as u32),
         "brillo" => sistema::brillo(n("v")),
         "volumen" => sistema::volumen(n("v")),
@@ -106,6 +116,14 @@ fn ejecutar(v: Value) {
         "wifi" => red::wifi(b("v")),
         "datos" => red::datos(b("v")),
         "bt" => red::bluetooth(b("v")),
+        "avion" => equipo::avion(b("v")),
+        "compartir" => red::compartir(b("v")),
+        "ahorro" => equipo::ahorro(b("v")),
+        "ubicacion" => equipo::ubicacion(b("v")),
+        "silencio" => sistema::silenciar(b("v")),
+        "capturar" => equipo::capturar(),
+        "grabar" => equipo::grabar(b("v")),
+        "previa" => equipo::previa(n("id") as u32),
         "buscar_wifi" => red::buscar(),
         "conectar_wifi" => red::conectar(&s("ssid"), &s("clave"), &s("seguridad")),
         "olvidar_wifi" => red::olvidar(&s("ssid")),
@@ -132,7 +150,7 @@ fn ejecutar(v: Value) {
         eprintln!("libilos: {} falló: {e}", s("o"));
         aviso(&bus::explicar(&e));
     }
-    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna"].contains(&s("o").as_str()) {
+    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "avion", "compartir", "ahorro", "ubicacion", "silencio", "grabar"].contains(&s("o").as_str()) {
         std::thread::sleep(std::time::Duration::from_millis(350));
         sistema::publicar();
     }

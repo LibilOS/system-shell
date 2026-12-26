@@ -9,6 +9,8 @@ Window {
     readonly property bool falta: Teclado.activo && (!Teclado.externo || sh.sobra)
     Pildora {
         sh: w.sh; tinta: Tema.sobreFondo
+        // La app aún se ve entera: es el momento de guardar su imagen para Recientes.
+        onEmpieza: if (w.sh.actual) nucleo.orden({ o: "previa", id: w.sh.actual.id })
         width: 393; height: w.height * 393 / Math.max(1, w.width); scale: w.width / 393; transformOrigin: Item.TopLeft
         onInicio: w.sh.inicio()
         onRecientes: { w.sh.inicio(); w.sh.ir("recientes") }

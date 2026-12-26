@@ -1,0 +1,127 @@
+//! Funciones del panel que no son de red ni de sonido: modo avión, ahorro, capturas y grabación.
+use crate::{ajustes, emitir, pantalla, red, sistema};
+use serde_json::{json, Value};
+use std::{fs, path::PathBuf, process::{Child, Command, Stdio}, sync::Mutex, thread::sleep, time::Duration};
+
+static GRABA: Mutex<Option<(Child, PathBuf)>> = Mutex::new(None);
+
+fn hay(p: &str) -> bool {
+    std::env::var("PATH").unwrap_or_default().split(':').any(|d| std::path::Path::new(d).join(p).exists())
+}
+pub fn estado() -> Value {
+    let a = ajustes::leer();
+    json!({"avion": !a["avion"].is_null(), "ahorro": a["ahorro"] == true, "ubicacion": a["ubicacion"] == true,
+        "grabando": GRABA.lock().unwrap_or_else(|e| e.into_inner()).is_some(),
+        // El giro automático necesita el sensor de movimiento, que aún no está listo en este equipo.
+        "puede": {"girar": false, "grabar": hay("wf-recorder"), "captura": hay("grim")}})
+}
+/// Apaga las tres radios y recuerda cuáles estaban encendidas para devolverlas.
+pub fn avion(v: bool) -> Result<(), String> {
+    let e = red::estado();
+    if v {
+        ajustes::poner(&json!({"avion": {"wifi": e["wifi"], "bt": e["bt"], "datos": e["datos"]}}))?;
+        let _ = red::wifi(false);
+        let _ = red::bluetooth(false);
+        return red::antena(false);
+    }
+    let a = ajustes::leer()["avion"].take();
+    ajustes::poner(&json!({"avion": null}))?;
+    let r = red::antena(true);
+    if a["wifi"] == true {
+        let _ = red::wifi(true);
+    }
+    if a["bt"] == true {
+        let _ = red::bluetooth(true);
+    }
+    r
+}
+pub fn ahorro(v: bool) -> Result<(), String> {
+    ajustes::poner(&json!({"ahorro": v}))?;
+    pantalla::fijar_reposo();
+    if v && sistema::leer_brillo() > 35.0 {
+        sistema::brillo(35.0)?;
+    }
+    Ok(())
+}
+pub fn ubicacion(v: bool) -> Result<(), String> {
+    ajustes::poner(&json!({"ubicacion": v}))
+}
+
+fn nuevo(clase: &str, defecto: &str, sub: &str, nombre: &str, ext: &str) -> Result<PathBuf, String> {
+    let d = libilos_kit::carpeta(clase, defecto).join(sub);
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d.join(format!("{nombre} {}.{ext}", libilos_kit::jiff::Zoned::now().strftime("%Y-%m-%d %H.%M.%S"))))
+}
+pub fn capturar() -> Result<(), String> {
+    let f = nuevo("PICTURES", "Imágenes", "Capturas", "Captura", "png")?;
+    let ok = Command::new("grim").arg(&f).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    if !ok {
+        return Err("No se pudo guardar la captura.".into());
+    }
+    emitir(json!({"t": "captura", "ruta": f}));
+    Ok(())
+}
+pub fn grabar(v: bool) -> Result<(), String> {
+    let mut g = GRABA.lock().unwrap_or_else(|e| e.into_inner());
+    if v && g.is_none() {
+        let f = nuevo("VIDEOS", "Videos", "Grabaciones de pantalla", "Pantalla", "mp4")?;
+        // Un instante para que el panel se cierre y no salga en el video.
+        sleep(Duration::from_millis(500));
+        let h = Command::new("wf-recorder").args(["-y", "-c", "libx264", "-p", "preset=ultrafast", "-x", "yuv420p", "-f"]).arg(&f).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_| "No se pudo grabar la pantalla.")?;
+        *g = Some((h, f));
+    } else if let (false, Some((mut h, f))) = (v, g.take()) {
+        // Con la señal de interrupción cierra bien el archivo.
+        let _ = Command::new("kill").args(["-INT", &h.id().to_string()]).status();
+        for _ in 0..50 {
+            if h.try_wait().is_ok_and(|x| x.is_some()) {
+                break;
+            }
+            sleep(Duration::from_millis(100));
+        }
+        let _ = h.kill();
+        let _ = h.wait();
+        if fs::metadata(&f).is_ok_and(|m| m.len() > 1000) {
+            emitir(json!({"t": "captura", "ruta": f}));
+        } else {
+            let _ = fs::remove_file(&f);
+            return Err("La grabación quedó vacía.".into());
+        }
+    }
+    Ok(())
+}
+/// Si la grabación termina sola (sin espacio, por ejemplo) el panel no debe seguir diciendo que graba.
+pub fn revisar() {
+    let mut g = GRABA.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_mut().is_some_and(|x| x.0.try_wait().is_ok_and(|s| s.is_some())) {
+        *g = None;
+        crate::aviso("La grabación de pantalla se detuvo.");
+    }
+}
+
+fn previas() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("libilos-previas"))
+}
+/// Imagen de la app que está delante, para Recientes. Vive en memoria y se borra al cerrar la app.
+pub fn previa(id: u32) -> Result<(), String> {
+    static TURNO: Mutex<()> = Mutex::new(());
+    let Ok(_t) = TURNO.try_lock() else { return Ok(()) };
+    let d = previas().ok_or("sin carpeta temporal")?;
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let t = d.join("nueva");
+    if Command::new("grim").args(["-s", "0.8", "-l", "1"]).arg(&t).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) && !crate::clave::cerrado() {
+        // Cada imagen con otro nombre: así la interfaz no muestra la anterior.
+        let n = d.join(format!("{id}-{}.png", libilos_kit::jiff::Timestamp::now().as_millisecond()));
+        limpiar(|x| x == id);
+        fs::rename(&t, &n).map_err(|e| e.to_string())?;
+        emitir(json!({"t": "previa", "id": id, "ruta": n}));
+    }
+    Ok(())
+}
+pub fn limpiar(sobra: impl Fn(u32) -> bool) {
+    for a in previas().and_then(|d| fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        let n = a.file_name().to_string_lossy().into_owned();
+        if n.split('-').next().and_then(|x| x.parse().ok()).is_some_and(&sobra) {
+            let _ = fs::remove_file(a.path());
+        }
+    }
+}

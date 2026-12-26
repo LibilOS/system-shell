@@ -9,13 +9,14 @@ Item {
     signal inicio()
     signal recientes()
     signal previa()
+    signal empieza()
     Rectangle { id: b; anchors.horizontalCenter: parent.horizontalCenter; y: (parent.height - 5) / 2; width: 128; height: 5; radius: 3; color: p.tinta }
     MouseArea {
         id: m
         anchors { fill: parent; topMargin: p.height > 24 ? -12 : 0 }
         property real x0; property real y0; property bool hecho; property real yMin
         preventStealing: true
-        onPressed: e => { x0 = e.x; y0 = e.y; yMin = e.y; hecho = false; quieto.restart() }
+        onPressed: e => { x0 = e.x; y0 = e.y; yMin = e.y; hecho = false; quieto.restart(); p.empieza() }
         onPositionChanged: e => {
             if (hecho) return
             b.y = (p.height - 5) / 2 + Math.max(-14, Math.min(0, (e.y - y0) / 4))

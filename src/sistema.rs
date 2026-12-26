@@ -81,12 +81,23 @@ pub fn publicar() {
     let max = numero(&format!("{PANTALLA}/max_brightness")).max(1.0);
     let brillo = (numero(&format!("{PANTALLA}/brightness")) / max * 100.0).round();
     let (vol, mudo) = leer_volumen();
-    emitir(json!({"t": "estado", "v": {
+    crate::equipo::revisar();
+    let mut e = crate::equipo::estado();
+    for (k, x) in json!({
         "bateria": bateria(), "brillo": brillo, "volumen": vol, "mudo": mudo,
         "linterna": numero(LUZ) > 0.0, "red": red::estado()
-    }}));
+    }).as_object().into_iter().flatten() {
+        e[k] = x.clone();
+    }
+    emitir(json!({"t": "estado", "v": e}));
 }
 
+pub fn leer_brillo() -> f64 {
+    numero(&format!("{PANTALLA}/brightness")) / numero(&format!("{PANTALLA}/max_brightness")).max(1.0) * 100.0
+}
+pub fn silenciar(v: bool) -> Result<(), String> {
+    pactl(&["set-sink-mute", "@DEFAULT_SINK@", if v { "1" } else { "0" }]).map(|_| ())
+}
 pub fn brillo(v: f64) -> Result<(), String> {
     let max = numero(&format!("{PANTALLA}/max_brightness"));
     if max < 1.0 {

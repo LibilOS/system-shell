@@ -5,13 +5,11 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLocalServer>
-#include <QLocalSocket>
-#include <QMouseEvent>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
-#include <QTimer>
+
+#include "ensayo.h"
 
 extern "C" {
 void libilos_iniciar(void (*f)(void *, const char *), void *ctx);
@@ -69,40 +67,6 @@ signals:
     void evento(const QVariantMap &m);
 };
 
-// Solo en la pantalla virtual de pruebas: toques simulados y mensajes de ejemplo.
-static void pruebas(const QByteArray &ruta, Sistema *s) {
-    auto *srv = new QLocalServer(s);
-    QLocalServer::removeServer(QString::fromUtf8(ruta));
-    srv->setSocketOptions(QLocalServer::UserAccessOption);
-    if (!srv->listen(QString::fromUtf8(ruta))) return;
-    QObject::connect(srv, &QLocalServer::newConnection, s, [srv, s] {
-        auto *c = srv->nextPendingConnection();
-        QObject::connect(c, &QLocalSocket::readyRead, c, [c, s] {
-            while (c->canReadLine()) {
-                const auto m = QJsonDocument::fromJson(c->readLine()).object().toVariantMap();
-                if (m.contains("t")) { emit s->evento(m); continue; }
-                const auto ps = m["p"].toList();
-                QQuickWindow *w = nullptr;
-                for (auto *x : QGuiApplication::topLevelWindows())
-                    if (x->isVisible() && x->objectName() == m["w"].toString()) w = qobject_cast<QQuickWindow *>(x);
-                if (!w || ps.isEmpty()) continue;
-                const int paso = m.value("ms", 16).toInt(), n = ps.size();
-                const double k = w->width() / 393.0;
-                for (int i = 0; i <= n; ++i) {
-                    const auto q = ps[qMin(i, n - 1)].toList();
-                    const QPointF pt(q[0].toDouble() * k, q[1].toDouble() * k);
-                    const auto t = i == 0 ? QEvent::MouseButtonPress : i == n ? QEvent::MouseButtonRelease : QEvent::MouseMove;
-                    const int cuando = i == n ? (n - 1) * paso + m.value("fin", 30).toInt() : i * paso;
-                    QTimer::singleShot(cuando, w, [w, pt, t] {
-                        QMouseEvent e(t, pt, w->mapToGlobal(pt), t == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, t == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
-                        QCoreApplication::sendEvent(w, &e);
-                    });
-                }
-            }
-        });
-    });
-}
-
 int main(int argc, char **argv) {
     qputenv("QT_QPA_PLATFORM", "wayland");
     LayerShellQt::Shell::useLayerShell();
@@ -120,7 +84,7 @@ int main(int argc, char **argv) {
     e.rootContext()->setContextProperty(QStringLiteral("nucleo"), &s);
     e.load(QUrl(QStringLiteral("qrc:/qml/Shell.qml")));
     if (e.rootObjects().isEmpty()) return 1;
-    if (const auto r = qgetenv("LIBILOS_PRUEBA"); !r.isEmpty()) pruebas(r, &s);
+    if (const auto r = qgetenv("LIBILOS_PRUEBA"); !r.isEmpty()) ensayo::servir(QString::fromUtf8(r), &s, [&s](const QVariantMap &m) { emit s.evento(m); });
     libilos_iniciar(&Sistema::recibir, &s);
     const int r = app.exec();
     // Los hilos del núcleo no terminan solos; el proceso sí.

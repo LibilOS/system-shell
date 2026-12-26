@@ -28,7 +28,7 @@ fn fijar(v: bool) {
 }
 /// Lo único que se puede pedir sin desbloquear.
 pub fn permitida(o: &str) -> bool {
-    ["desbloquear", "bloquear", "pantalla", "contestar", "colgar", "tono", "microfono", "volumen", "emergencia", "avisar"].contains(&o)
+    ["desbloquear", "bloquear", "pantalla", "contestar", "colgar", "tono", "microfono", "volumen", "emergencia", "avisar", "alarma", "musica", "linterna", "brillo"].contains(&o)
 }
 
 fn pedir(v: Value) -> Result<Value, String> {
@@ -65,11 +65,16 @@ pub fn iniciar() {
     }
 }
 pub fn cerrar() -> bool {
-    if !propio() || tipo().is_empty() {
+    if !propio() {
+        return false;
+    }
+    // La clave se crea o se quita desde Ajustes, que es otra app: se pregunta cada vez.
+    let r = pedir(json!({"o": "estado"})).unwrap_or_default();
+    if tipo().is_empty() {
         return false;
     }
     fijar(true);
-    publicar(&pedir(json!({"o": "estado"})).unwrap_or_default());
+    publicar(&r);
     true
 }
 pub fn desbloquear(clave: &str) -> Result<(), String> {

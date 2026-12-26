@@ -7,6 +7,7 @@ Window {
     property var sh
     color: "transparent"
     width: 393; height: 873
+    readonly property alias dialogo: dlg
     readonly property bool soloAviso: sh.soloAviso
     // Sobre una app, debajo de la barra de estado.
     readonly property real alturaAviso: soloAviso ? 38 : 10
@@ -28,7 +29,7 @@ Window {
             Loader {
                 id: vista
                 anchors.fill: parent
-                source: ({ inicio: "Inicio.qml", apps: "Apps.qml", recientes: "Recientes.qml", telefono: "Telefono.qml", transmitir: "Transmitir.qml", ajustes: "Ajustes.qml", apariencia: "Apariencia.qml", accesibilidad: "Accesibilidad.qml", wifi: "Wifi.qml", seccion: "Seccion.qml", clave: "Clave.qml" })[w.sh.pantalla] || "Inicio.qml"
+                source: ({ inicio: "Inicio.qml", apps: "Apps.qml", recientes: "Recientes.qml", transmitir: "Transmitir.qml" })[w.sh.pantalla] || "Inicio.qml"
                 onLoaded: { item.sh = Qt.binding(() => w.sh); entra.restart() }
                 NumberAnimation { id: entra; target: vista; property: "opacity"; from: 0; to: 1; duration: Tema.corto }
             }
@@ -38,7 +39,7 @@ Window {
                 MouseArea {
                     required property int index
                     property real x0
-                    visible: w.sh.pantalla !== "inicio"
+                    visible: w.sh.pantalla !== "inicio" && w.sh.pantalla !== "recientes"
                     x: index ? parent.width - 14 : 0; y: 60; width: 14; height: parent.height - 120; preventStealing: true
                     onPressed: e => x0 = e.x
                     onReleased: e => { if ((index ? x0 - e.x : e.x - x0) > 50) w.sh.atras() }
@@ -48,6 +49,8 @@ Window {
         Panel { anchors.fill: parent; sh: w.sh; visible: w.sh.panel && !w.sh.candado && !w.sh.verLlamada }
         Bloqueo { anchors.fill: parent; sh: w.sh; visible: w.sh.candado && !w.sh.verLlamada }
         Llamada { anchors.fill: parent; sh: w.sh; visible: w.sh.verLlamada && !!w.sh.llamada }
+        Alarma { anchors.fill: parent; sh: w.sh; visible: !!w.sh.alarma && !w.sh.verLlamada; z: 3 }
+        Dialogo { id: dlg; anchors.fill: parent; z: 2 }
         // App abriéndose.
         Rectangle {
             anchors.fill: parent; visible: !!w.sh.esperando && !w.sh.candado && !w.sh.verLlamada; color: Tema.hojaSolida
@@ -60,12 +63,12 @@ Window {
         }
         // Llamada entrante mientras se usa el teléfono.
         Pieza {
-            id: entrante
+            id: entrante; z: 4
             visible: w.sh.banner && !w.sh.candado && !!w.sh.llamada; r: 34; x: 10; y: w.alturaAviso; width: parent.width - 20; height: bc.height + 28; color: Tema.p.card; border.width: 2; border.color: Tema.borde
             Column { id: bc; x: 14; y: 14; width: parent.width - 28; spacing: 12
                 Row { spacing: 14
-                    Avatar { nombre: w.sh.llamada ? w.sh.llamada.numero : "" }
-                    Column { Texto { text: w.sh.llamada ? w.sh.llamada.numero || "Número oculto" : ""; t: 21; font.weight: Font.Bold } Texto { text: "Llamada entrante"; t: 16; color: Tema.suave } }
+                    Avatar { nombre: w.sh.llamada ? w.sh.nombreDe(w.sh.llamada.numero) : "" }
+                    Column { Texto { text: w.sh.llamada ? w.sh.nombreDe(w.sh.llamada.numero) : ""; t: 21; font.weight: Font.Bold } Texto { text: "Llamada entrante"; t: 16; color: Tema.suave } }
                 }
                 Row { spacing: 10; width: parent.width
                     Boton { width: (parent.width - 10) / 2; texto: "Rechazar"; color: Tema.parar; tinta: "#FFFFFF"; onToque: { w.sh.banner = false; nucleo.orden({ o: "colgar" }) } }
@@ -74,15 +77,15 @@ Window {
             }
         }
         Nota {
-            id: aviso
+            id: aviso; z: 4
             sh: w.sh; nota: w.sh.nota || ({}); lineas: 2
             visible: !!w.sh.nota && !w.sh.banner && !w.sh.candado && !w.sh.panel && !w.sh.verLlamada
             x: 10; y: w.alturaAviso; width: parent.width - 20; color: Tema.p.card; border.width: 2; border.color: Tema.borde
             MouseArea { anchors.fill: parent; z: -1; property real y0; onPressed: e => y0 = e.y; onReleased: e => { if (y0 - e.y > 25) w.sh.nota = null; else if (w.sh.nota) w.sh.usarNota(w.sh.nota, "default") } }
         }
-        TecladoVista { visible: Teclado.abierto && !w.sh.panel && !w.sh.verLlamada; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
+        TecladoVista { z: 5; visible: Teclado.abierto && !w.sh.panel && !w.sh.verLlamada; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
         Pieza {
-            visible: w.sh.avisoTexto; r: 24; color: w.sh.candado ? Tema.teclaPin : Tema.encendido; x: 24; width: parent.width - 48; height: av.height + 32
+            z: 6; visible: w.sh.avisoTexto; r: 24; color: w.sh.candado ? Tema.teclaPin : Tema.encendido; x: 24; width: parent.width - 48; height: av.height + 32
             y: w.sh.candado ? (w.sh.candadoTipo === "pin" ? 236 : 404) : parent.height - height - (Teclado.abierto ? 290 : 64)
             Texto { id: av; x: 20; y: 16; width: parent.width - 40; horizontalAlignment: Text.AlignHCenter; text: w.sh.avisoTexto; font.weight: Font.DemiBold; color: w.sh.candado ? "#FFFFFF" : Tema.sobreEncendido; maximumLineCount: 4; elide: Text.ElideRight }
         }

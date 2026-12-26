@@ -15,8 +15,18 @@ use wayland_protocols_wlr::output_power_management::v1::client::{
 };
 
 static ENCENDIDA: AtomicBool = AtomicBool::new(true);
-/// Segundos sin tocar nada antes de apagar la pantalla.
+/// Segundos sin tocar nada antes de apagar la pantalla, si no se eligió otro tiempo. Cero es nunca.
 const REPOSO: u64 = 120;
+static ELEGIDO: AtomicU64 = AtomicU64::new(REPOSO);
+pub fn fijar_reposo() {
+    let a = crate::ajustes::leer();
+    let r = a["reposo"].as_u64().unwrap_or(REPOSO);
+    let r = if r == 0 { u64::MAX } else { r.clamp(15, 3600) };
+    ELEGIDO.store(if a["ahorro"] == true { r.min(30) } else { r }, Ordering::Relaxed);
+    if PLAZO.load(Ordering::Relaxed) != VISTAZO {
+        PLAZO.store(ELEGIDO.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
+}
 /// Lo mismo, cuando la encendió un aviso y nadie la ha tocado.
 const VISTAZO: u64 = 10;
 static PLAZO: AtomicU64 = AtomicU64::new(REPOSO);
@@ -28,7 +38,7 @@ fn ahora() -> u64 {
 }
 fn uso() {
     ULTIMO.store(ahora(), Ordering::Relaxed);
-    PLAZO.store(REPOSO, Ordering::Relaxed);
+    PLAZO.store(ELEGIDO.load(Ordering::Relaxed), Ordering::Relaxed);
 }
 
 struct E {
@@ -138,6 +148,19 @@ fn reposo() {
     }
 }
 
+static ENCENDIDO: AtomicBool = AtomicBool::new(false);
+static BAJAR: AtomicBool = AtomicBool::new(false);
+static ANULA: AtomicBool = AtomicBool::new(false);
+/// Encendido y bajar volumen a la vez guardan la pantalla. Bloqueado, no.
+fn captura() {
+    if !clave::cerrado() && ENCENDIDA.load(Ordering::Relaxed) {
+        hilo("captura", || {
+            if let Err(e) = crate::equipo::capturar() {
+                crate::aviso(&e);
+            }
+        });
+    }
+}
 fn leer(ruta: &str) -> std::io::Result<()> {
     let mut f = File::open(ruta)?;
     let mut desde: Option<Instant> = None;
@@ -161,11 +184,32 @@ fn leer(ruta: &str) -> std::io::Result<()> {
             }
             continue;
         }
+        // Los dos botones llegan por aparatos distintos: lo pulsado se comparte entre hilos.
+        if tipo == 1 && codigo == 114 {
+            BAJAR.store(valor > 0, Ordering::Relaxed);
+        }
+        if tipo == 1 && codigo == 116 && valor == 0 {
+            ENCENDIDO.store(false, Ordering::Relaxed);
+            if ANULA.swap(false, Ordering::Relaxed) {
+                desde = None;
+            }
+        }
         match (tipo, codigo, valor) {
-            (1, 116, 1) => desde = Some(Instant::now()),
+            (1, 116, 1) => {
+                ENCENDIDO.store(true, Ordering::Relaxed);
+                desde = Some(Instant::now());
+                if BAJAR.load(Ordering::Relaxed) {
+                    desde = None;
+                    captura();
+                }
+            }
             // La pulsación larga es de systemd: apaga el equipo.
             (1, 116, 0) if desde.take().is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) => {
                 let _ = encender(!ENCENDIDA.load(Ordering::Relaxed));
+            }
+            (1, 114, 1) if ENCENDIDO.load(Ordering::Relaxed) => {
+                ANULA.store(true, Ordering::Relaxed);
+                captura();
             }
             (1, 115, 1 | 2) => sistema::volumen_paso(5),
             (1, 114, 1 | 2) => sistema::volumen_paso(-5),

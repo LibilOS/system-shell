@@ -1,3 +1,6 @@
 singleton Tema Tema.qml
 singleton Teclado Teclado.qml
 singleton Catalogo Catalogo.qml
+singleton Iconos Iconos.qml
+singleton Fecha Fecha.qml
+singleton Mandos Mandos.qml
