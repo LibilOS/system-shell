@@ -8,9 +8,12 @@ systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESS
 # seguir abriría una segunda Shell sobre la sesión nueva.
 comp=$PPID
 while [ "$(cat /proc/$comp/comm 2>/dev/null)" = sh ]; do comp=$(awk '/^PPid/{print $2}' /proc/$comp/status); done
+# pam_systemd entrega CAP_WAKE_ALARM a la sesión y las apps lo heredarían: bubblewrap se niega a arrancar
+# así, y con él WebKit (Navegador) y Flatpak. Nada de la sesión lo usa.
+limpia="setpriv --inh-caps=-all --ambient-caps=-all"
 fallos=0
 while [ $fallos -lt 4 ]; do
-  t=$(date +%s); /usr/bin/libilos-shell && exit 0
+  t=$(date +%s); $limpia /usr/bin/libilos-shell && exit 0
   # Se cayó con el teléfono bloqueado: se cierra todo y la sesión vuelve bloqueada.
   [ -e "$cerrado" ] && exit 1
   [ $(($(date +%s) - t)) -gt 60 ] && fallos=0
