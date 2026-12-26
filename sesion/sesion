@@ -1,9 +1,13 @@
 #!/bin/sh
-# La ejecuta phoc cuando ya hay pantalla. Si la Shell falla, vuelve a abrirla sin cerrar las apps.
+# La ejecuta el compositor cuando ya hay pantalla. Si la Shell falla, vuelve a abrirla sin cerrar las apps.
 export LIBILOS_BASE=debian LIBILOS_BOTONES=1
 export LIBILOS_BLOQUEO=1
 cerrado="$XDG_RUNTIME_DIR/libilos-cerrado"; rm -f "$cerrado"
 systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
+# El compositor es el primer antecesor que no es una consola. Si desaparece, esta sesión terminó:
+# seguir abriría una segunda Shell sobre la sesión nueva.
+comp=$PPID
+while [ "$(cat /proc/$comp/comm 2>/dev/null)" = sh ]; do comp=$(awk '/^PPid/{print $2}' /proc/$comp/status); done
 fallos=0
 while [ $fallos -lt 4 ]; do
   t=$(date +%s); /usr/bin/libilos-shell && exit 0
@@ -11,5 +15,6 @@ while [ $fallos -lt 4 ]; do
   [ -e "$cerrado" ] && exit 1
   [ $(($(date +%s) - t)) -gt 60 ] && fallos=0
   fallos=$((fallos + 1)); sleep 1
+  [ -d "/proc/$comp" ] || exit 1
 done
 exit 1
