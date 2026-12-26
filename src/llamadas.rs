@@ -3,6 +3,7 @@ use crate::bus::{self, *};
 use crate::{ajustes, emitir, red::MM};
 use serde_json::{json, Value as Json};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -21,6 +22,7 @@ struct Una {
     activa: Option<Instant>,
 }
 static ACTUAL: Mutex<Option<Una>> = Mutex::new(None);
+static ALTAVOZ: AtomicBool = AtomicBool::new(false);
 
 fn actual() -> Option<Una> {
     ACTUAL.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -122,6 +124,7 @@ fn mirar() -> bool {
                     5 => "espera",
                     _ => "activa",
                 };
+                publicar_salida();
                 emitir(json!({"t": "llamada", "v": {"numero": u.numero, "entrante": u.entrante, "estado": e, "segundos": u.activa.map_or(0, |a| a.elapsed().as_secs())}}));
             }
             poner_actual(Some(u));
@@ -179,6 +182,22 @@ pub fn callar_timbre() -> bool {
 /// Sonido y vibración de una notificación. En llamada solo vibra: el altavoz es de la voz.
 pub fn avisar(suena: bool) {
     let _ = servicio::<()>("Avisar", &(suena && !en_curso(),));
+}
+/// Pasa la voz al altavoz o al auricular. El servicio empieza cada llamada en el auricular.
+pub fn altavoz(v: bool) -> Result<(), String> {
+    let r = servicio("Altavoz", &(v,));
+    publicar_salida();
+    r
+}
+/// Sin servicio cuenta como altavoz: así la pantalla no se apaga por error.
+fn publicar_salida() {
+    let v = servicio("EsAltavoz", &()).unwrap_or(true);
+    ALTAVOZ.store(v, Ordering::Relaxed);
+    emitir(json!({"t": "altavoz", "v": v}));
+}
+/// La voz sale por el auricular: el teléfono va a la oreja.
+pub fn en_oreja() -> bool {
+    hablando() && !ALTAVOZ.load(Ordering::Relaxed)
 }
 pub fn microfono(silencio: bool) -> Result<(), String> {
     servicio("Silencio", &(silencio,))

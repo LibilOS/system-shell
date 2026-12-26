@@ -152,6 +152,7 @@ fn ejecutar(v: Value) {
         "contestar" => llamadas::contestar(),
         "colgar" => llamadas::colgar(),
         "tono" => llamadas::tono(&s("v")),
+        "altavoz" => llamadas::altavoz(b("v")),
         "microfono" => llamadas::microfono(b("v")),
         "nota" => {
             avisos::usar(n("id") as u32, &s("accion"));

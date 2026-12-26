@@ -99,7 +99,7 @@ QtObject {
     property var llamada: null
     property bool verLlamada: false
     property bool banner: false
-    property bool altavoz: true
+    property bool altavoz: false
     property bool silencio: false
     property real inicioLlamada: 0
     property date hora: new Date()
@@ -206,6 +206,7 @@ QtObject {
                 else { shell.banner = false; if (!antes || antes.estado === "entrante") shell.verLlamada = true }
                 break
             }
+            case "altavoz": shell.altavoz = m.v; break
             case "aviso": shell.avisar(m.texto); break
             }
         }

@@ -1,3 +1,9 @@
+libilos-shell (0.5.3) trixie; urgency=medium
+
+  * En la llamada, «Altavoz» cambia entre el auricular y el altavoz. Con altavoz la pantalla no se apaga al acercarla.
+
+ -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 17:00:00 -0600
+
 libilos-shell (0.5.2) trixie; urgency=medium
 
   * En una llamada, la pantalla se apaga al acercar el teléfono a la oreja.

@@ -1,4 +1,4 @@
-# En una llamada, la pantalla se apaga junto a la oreja, no se bloquea y vuelve al separarla o al colgar.
+# En una llamada por el auricular, la pantalla se apaga junto a la oreja, no se bloquea y vuelve al separarla o al colgar.
 from ensayo import *
 import atexit, glob
 sistema()
@@ -14,6 +14,14 @@ class O(dbus.service.Object):
     def ReleaseProximity(s): nota("suelta")
     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
     def GetAll(s, i): return {"HasProximity": True, "ProximityNear": os.path.exists(os.environ["E"] + "/cerca")}
+V = "org.libilos.Voz"; nv = dbus.service.BusName(V, b)
+class Voz(dbus.service.Object):
+    v = False
+    @dbus.service.method(V, in_signature="b")
+    def Altavoz(s, v): s.v = bool(v); nota("altavoz" if v else "auricular")
+    @dbus.service.method(V, out_signature="b")
+    def EsAltavoz(s): return s.v
+Voz(b, "/org/libilos/Voz")
 O(b, "/net/hadess/SensorProxy"); GLib.MainLoop().run()
 ''')
 os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
@@ -33,5 +41,8 @@ falso('Entra', '+525500000001'); time.sleep(1.5); oreja(True); igual(luce(), Tru
 __import__('dbus').SessionBus().get_object('org.freedesktop.ModemManager1', '/org/freedesktop/ModemManager1/Call/1').Accept(dbus_interface='org.freedesktop.ModemManager1.Call'); time.sleep(2); igual(pedidos(), ['pide'], 'pide el sensor al hablar'); foto('1-hablando')
 oreja(True); igual(luce(), False, 'junto a la oreja se apaga')
 oreja(False); igual(luce(), True, 'al separarla vuelve'); nove('Desliza hacia arriba'); foto('2-separada')
-oreja(True); igual(luce(), False, 'se apaga otra vez'); falso('Cuelga'); time.sleep(2); igual(luce(), True, 'al colgar vuelve'); nove('Desliza hacia arriba'); igual(pedidos(), ['pide', 'suelta'], 'suelta el sensor al colgar'); foto('3-colgada')
+toca('Altavoz', e=1.5); igual(pedidos(), ['pide', 'altavoz', 'suelta'], 'Altavoz cambia la salida y suelta el sensor'); foto('2b-altavoz')
+oreja(True); igual(luce(), True, 'con altavoz no se apaga'); oreja(False)
+toca('Altavoz', e=1.5); igual(pedidos()[3:], ['auricular', 'pide'], 'otro toque vuelve al auricular')
+oreja(True); igual(luce(), False, 'se apaga otra vez'); falso('Cuelga'); time.sleep(2); igual(luce(), True, 'al colgar vuelve'); nove('Desliza hacia arriba'); igual(pedidos()[5:], ['suelta'], 'suelta el sensor al colgar'); foto('3-colgada')
 fin()

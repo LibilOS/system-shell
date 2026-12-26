@@ -95,12 +95,12 @@ pub fn vigilar() {
         }
     }
 }
-/// Solo en llamada, y solo cuando pasa de lejos a cerca: si alguien la enciende con el botón, se queda encendida.
+/// Solo en llamada por el auricular, y solo cuando pasa de lejos a cerca: si alguien la enciende con el botón, se queda encendida.
 pub fn vigilar_oreja() {
     let (mut pedido, mut antes) = (false, false);
     loop {
         sleep(Duration::from_millis(if pedido { 250 } else { 1000 }));
-        let q = llamadas::hablando();
+        let q = llamadas::en_oreja();
         if !q && !pedido {
             continue;
         }
