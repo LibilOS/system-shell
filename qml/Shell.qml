@@ -172,7 +172,8 @@ QtObject {
                 shell.ventanas = m.v
                 const nueva = m.v.find(v => !antes.includes(v.id) || (v.activa && v.id !== previa))
                 if (nueva && shell.esperando) { shell.esperando = null; abriendo.stop(); shell.panel = false; shell.afuera = true }
-                if (!m.v.length) shell.afuera = false
+                // Se cerró la que se veía y ninguna tomó su lugar: se vuelve a Inicio.
+                if (!m.v.length || (previa >= 0 && !m.v.some(v => v.id === previa || v.activa))) shell.afuera = false
                 break
             }
             case "pantallas": shell.pantallas = m.v; shell.buscandoPantallas = m.buscando; break
