@@ -60,6 +60,9 @@ fn numero(p: &str) -> f64 {
 fn bateria() -> Value {
     let p = bus::sistema().and_then(|c| bus::props(&c, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device"));
     let Ok(p) = p else { return json!({"nivel": -1, "carga": false}) };
+    if !bus::si(&p, "IsPresent") {
+        return json!({"nivel": -1, "carga": false});
+    }
     let nivel = p.get("Percentage").and_then(|v| v.downcast_ref::<f64>().ok()).unwrap_or(-1.0);
     json!({"nivel": nivel.round(), "carga": matches!(u32_(&p, "State"), 1 | 4), "conocido": u32_(&p, "State") != 0})
 }

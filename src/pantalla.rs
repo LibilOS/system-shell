@@ -18,11 +18,14 @@ static ENCENDIDA: AtomicBool = AtomicBool::new(true);
 /// Segundos sin tocar nada antes de apagar la pantalla, si no se eligió otro tiempo. Cero es nunca.
 const REPOSO: u64 = 120;
 static ELEGIDO: AtomicU64 = AtomicU64::new(REPOSO);
+fn ventana() -> bool {
+    std::env::var_os("LIBILOS_VENTANA").is_some()
+}
 pub fn fijar_reposo() {
     let a = crate::ajustes::leer();
     let r = a["reposo"].as_u64().unwrap_or(REPOSO);
-    let r = if r == 0 { u64::MAX } else { r.clamp(15, 3600) };
-    ELEGIDO.store(if a["ahorro"] == true { r.min(30) } else { r }, Ordering::Relaxed);
+    let r = if r == 0 || ventana() { u64::MAX } else { r.clamp(15, 3600) };
+    ELEGIDO.store(if a["ahorro"] == true && !ventana() { r.min(30) } else { r }, Ordering::Relaxed);
     if PLAZO.load(Ordering::Relaxed) != VISTAZO {
         PLAZO.store(ELEGIDO.load(Ordering::Relaxed), Ordering::Relaxed);
     }
@@ -76,6 +79,11 @@ pub fn encender(v: bool) -> Result<(), String> {
     static TURNO: Mutex<()> = Mutex::new(());
     let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
     if ENCENDIDA.load(Ordering::Relaxed) == v {
+        return Ok(());
+    }
+    // En la ventana de la Mac no hay botón para volver a encenderla: solo se bloquea.
+    if !v && ventana() {
+        clave::cerrar();
         return Ok(());
     }
     // La interfaz tapa los toques antes de apagar y los devuelve después de encender.
