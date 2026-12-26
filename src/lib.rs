@@ -6,6 +6,7 @@ mod bus;
 mod casa;
 mod clave;
 mod equipo;
+mod gustos;
 mod llamadas;
 mod pantalla;
 mod red;
@@ -121,6 +122,7 @@ fn ejecutar(v: Value) {
         "ahorro" => equipo::ahorro(b("v")),
         "ubicacion" => equipo::ubicacion(b("v")),
         "silencio" => sistema::silenciar(b("v")),
+        "vibrar_tecla" => { std::thread::spawn(|| gustos::sonar("vibra:tecla", 0.0, true)); Ok(()) }
         "capturar" => equipo::capturar(),
         "grabar" => equipo::grabar(b("v")),
         "previa" => equipo::previa(n("id") as u32),
@@ -140,7 +142,7 @@ fn ejecutar(v: Value) {
         }
         "avisar" => {
             pantalla::despertar();
-            llamadas::avisar();
+            std::thread::spawn(gustos::avisar);
             Ok(())
         }
         "borrar_registro" => llamadas::borrar_registro(),

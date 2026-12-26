@@ -5,6 +5,7 @@ libilos-shell (0.5.0) trixie; urgency=medium
   * Panel editable, control de música, capturas y grabación de pantalla.
   * Bloqueo con portada, widgets, atajos y privacidad de los avisos.
   * Los ajustes pasan a su propia app.
+  * Avisos según el modo de sonido, No molestar por horario y luz cálida.
 
  -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 02:00:00 -0600
 

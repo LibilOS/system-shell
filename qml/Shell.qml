@@ -48,7 +48,9 @@ QtObject {
         // Si la app atiende el toque, ella abre su ventana; si no, la abre la Shell.
         if (v || !tiene) abrir(a); else { esperando = a; abriendo.restart() }
     }
-    property bool noMolestar: false
+    property bool nmMano: false
+    readonly property bool nmHora: { if (Tema.a.nmHora !== "si") return false; const h = Qt.formatTime(hora, "HH:mm"), d = Tema.a.nmDe || "22:00", a = Tema.a.nmA || "07:00"; return d <= a ? h >= d && h < a : h >= d || h < a }
+    readonly property bool noMolestar: nmMano || nmHora
     // Inicio, widgets y datos de otras apps
     property var guardado: null          // disposición elegida; sin ella vale la de fábrica
     property bool guardadoListo: false

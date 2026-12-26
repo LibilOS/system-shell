@@ -13,7 +13,7 @@ QtObject {
         case "bt": return { n: "Bluetooth", i: Tema.trazo("bt"), v: on("bt", r.bt), s: on("bt", r.bt) ? r.bt_nombre || "Encendido" : "Apagado", larga: "bluetooth" }
         case "cast": return { n: "Transmitir", i: Tema.trazo("Transmitir"), v: false, s: "Buscar pantallas" }
         case "linterna": return { n: "Linterna", i: Tema.trazo("luz"), v: on("linterna", e.linterna), s: on("linterna", e.linterna) ? "Encendida" : "Apagada" }
-        case "nm": return { n: "No molestar", i: Tema.trazo("nm"), v: sh.noMolestar, s: sh.noMolestar ? "Encendido" : "Apagado", larga: "avisos" }
+        case "nm": return { n: "No molestar", i: Tema.trazo("nm"), v: sh.noMolestar, s: sh.nmHora ? "Por horario" : sh.noMolestar ? "Encendido" : "Apagado", larga: "avisos" }
         case "avion": return { n: "Modo avión", i: "M12 3c1 0 1.500 1.200 1.500 2.500V10l7 4.500v2l-7-2v4l2 1.500V21L12 20l-3.500 1v-1l2-1.500v-4l-7 2v-2l7-4.500V5.500C10.500 4.200 11 3 12 3z", v: on("avion", e.avion), s: on("avion", e.avion) ? "Encendido" : "Apagado" }
         case "compartir": return { n: "Compartir red", i: "M12 13.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM8.500 15.500a5 5 0 1 1 7 0M5.800 18.200a8.800 8.800 0 1 1 12.400 0", v: on("compartir", r.compartir), s: on("compartir", r.compartir) ? "Encendido" : "Apagado", larga: "compartir" }
         case "ahorro": return { n: "Ahorro", i: Tema.trazo("Batería"), v: on("ahorro", e.ahorro), s: on("ahorro", e.ahorro) ? "Encendido" : "Apagado", larga: "bateria" }
@@ -30,7 +30,7 @@ QtObject {
     // Estos solo aparecen si el equipo puede cumplirlos.
     function sirve(k, sh) { const p = sh.estado.puede || {}; return p[k] !== false }
     function usar(k, sh, cambiar, prende) {
-        if (k === "cast") sh.abrirPropia("Transmitir"); else if (k === "nm") sh.noMolestar = !sh.noMolestar
+        if (k === "cast") sh.abrirPropia("Transmitir"); else if (k === "nm") { if (sh.nmHora && !sh.nmMano) { Tema.poner("nmHora", "no"); sh.avisar("Se quitó el horario de No molestar.") } else sh.nmMano = !sh.nmMano }
         else if (k === "oscuro") Tema.poner("modo", Tema.oscuro ? "claro" : "oscuro")
         else if (k === "captura") sh.capturar()
         else if (k === "grabar") { sh.panel = false; nucleo.orden({ o: "grabar", v: !sh.estado.grabando }) }

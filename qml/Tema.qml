@@ -54,8 +54,9 @@ QtObject {
     readonly property real escala: ({ normal: 1, grande: 1.2, enorme: 1.5 })[a.texto] || 1
     function f(x) { const k = escala - 1; return Math.round(x + k * (x <= 18 ? x : x < 48 ? 18 * (1 - (x - 18) / 30) : 0)) }
     readonly property int columnas: escala > 1.3 ? 3 : 4
-    readonly property int corto: 160
-    readonly property int medio: 240
+    readonly property bool quieto: a.quieto === "si" || a.ahorro === true
+    readonly property int corto: quieto ? 1 : 160
+    readonly property int medio: quieto ? 1 : 240
     readonly property var iconos: ({ azul: ["#4C74DE", "#6D90EC", "#FFFFFF"], sol: ["#F5B82E", "#FFD978", "#12256B"], verde: ["#1F7A5C", "#145A43", "#FFFFFF"], cielo: ["#A9C6F5", "#D3E2FB", "#12256B"], loza: ["#FFFFFF", "#D3E2FB", "#12256B"], grana: ["#B8324F", "#D45872", "#FFFFFF"] })
     function icono(c) {
         // Un icono del color del tema se perdería contra el fondo.

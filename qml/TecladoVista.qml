@@ -36,7 +36,7 @@ Rectangle {
         MouseArea {
             id: zona; anchors.fill: parent; pressAndHoldInterval: 400
             property bool larga: false
-            onPressed: { larga = false; k.pop = "" }
+            onPressed: { larga = false; k.pop = ""; if (Tema.a.vibraTecla === "si") nucleo.orden({ o: "vibrar_tecla" }) }
             Timer { interval: 60; repeat: true; running: q.repite && zona.pressed && zona.larga; onTriggered: q.toque() }
             onClicked: if (!larga) q.toque()
             onPressAndHold: if (q.repite) larga = true; else if (q.letra && k.variantes[q.rot.toLowerCase()]) { larga = true; k.pop = q.rot.toLowerCase(); const p = q.mapToItem(k, 0, 0); k.popX = p.x; k.popY = p.y }

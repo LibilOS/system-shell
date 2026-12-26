@@ -169,8 +169,8 @@ pub fn callar_timbre() -> bool {
     actual().is_some_and(|u| u.estado == 3) && servicio("CallarTimbre", &()).unwrap_or(false)
 }
 /// Sonido y vibración de una notificación. En llamada solo vibra: el altavoz es de la voz.
-pub fn avisar() {
-    let _ = servicio::<()>("Avisar", &(!en_curso(),));
+pub fn avisar(suena: bool) {
+    let _ = servicio::<()>("Avisar", &(suena && !en_curso(),));
 }
 pub fn microfono(silencio: bool) -> Result<(), String> {
     servicio("Silencio", &(silencio,))
