@@ -60,6 +60,7 @@ pub fn vigilar() {
             crate::emitir(json!({"t": "ajustes", "v": leer()}));
             crate::pantalla::fijar_reposo();
             crate::gustos::aplicar();
+            crate::lugar::revisar();
         }
         std::thread::sleep(std::time::Duration::from_millis(700));
     }

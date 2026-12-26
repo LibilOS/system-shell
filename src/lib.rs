@@ -8,6 +8,7 @@ mod clave;
 mod equipo;
 mod gustos;
 mod llamadas;
+mod lugar;
 mod palabras;
 mod pantalla;
 mod red;
@@ -65,6 +66,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("sensores", sensores::vigilar);
     hilo("oreja", sensores::vigilar_oreja);
     hilo("copiado", palabras::vigilar);
+    hilo("lugar", lugar::vigilar);
 }
 
 /// # Safety
