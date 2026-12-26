@@ -47,7 +47,7 @@ pub fn vigilar() {
         sleep(Duration::from_millis(700));
         let a = ajustes::leer();
         let ve = pantalla::encendida();
-        let (q_luz, q_mov) = (ve && a["brilloAuto"] == "si", ve && a["girar"] == true && APP.load(Ordering::Relaxed) && !clave::cerrado());
+        let (q_luz, q_mov) = (ve && a["brilloAuto"] == "si", ve && a["girar"] == true && a["iniciado"] == "si" && APP.load(Ordering::Relaxed) && !clave::cerrado());
         if !q_mov && puesto != "normal" {
             girar("normal");
             puesto = "normal";
