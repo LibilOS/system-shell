@@ -69,6 +69,11 @@ QtObject {
     function agregarInicio(it) { const d = JSON.parse(JSON.stringify(disposicion)); d.paginas[d.paginas.length - 1].push(it); guardarInicio(d) }
     function appPorId(id) { return apps.find(a => a.id === id) || null }
     function abrirPropia(n) { const a = apps.find(x => x.pieza === n); if (a) { afuera = false; abrir(a) } else if (n === "Transmitir") { afuera = false; ir("transmitir") } else avisar(n + " no está instalada.") }
+    // Primer encendido: una sola vez, y nunca encima del bloqueo.
+    property bool saludo: false
+    property bool leido: false
+    function bienvenida() { if (saludo || !leido || Tema.a.iniciado === "si" || bloqueado || candado) return; const a = apps.find(x => x.id === "org.libilos.Ajustes.desktop"); if (a) { saludo = true; abrirEn(a.id, "bienvenida") } }
+    onBloqueadoChanged: if (!bloqueado) bienvenida()
     function abrirEn(id, v) { const a = appPorId(id); if (!a) { avisar("Esa app no está instalada."); return } panel = false; esperando = a; abriendo.restart(); nucleo.orden({ o: "abrir_en", id: id, v: v }) }
     function abrirAtajo(it) {
         if (it.tipo === "accion") { const a = appPorId(it.id); if (!a) { avisar("Esa app ya no está instalada."); return } esperando = a; abriendo.restart(); nucleo.orden({ o: "abrir", id: it.id, accion: it.accion }) }
@@ -141,7 +146,7 @@ QtObject {
         function onEvento(m) { if (nucleo.depura) console.log(JSON.stringify(m).slice(0, 300), shell.completa, principal.visible)
             switch (m.t) {
             case "prueba": if (nucleo.depura) { if (m.ir) { inicio(); ir(m.ir) } if (m.tema) Tema.cargar(m.tema) } break
-            case "ajustes": Tema.cargar(m.v); break
+            case "ajustes": Tema.cargar(m.v); leido = true; bienvenida(); break
             case "inicio": shell.guardado = m.v && m.v.paginas ? m.v : null; shell.guardadoListo = true; break
             case "widgets": shell.widgets = m.v; break
             case "contactos": shell.contactos = m.v; break
@@ -161,7 +166,7 @@ QtObject {
             case "pantalla": shell.apagada = !m.v; break
             case "volumen": shell.avisar("Volumen " + m.v + " %"); break
             case "estado": shell.estado = m.v; break
-            case "apps": shell.apps = Catalogo.ordenar(m.v); break
+            case "apps": shell.apps = Catalogo.ordenar(m.v); bienvenida(); break
             case "ventanas": {
                 const antes = shell.ventanas.map(v => v.id), previa = shell.actual ? shell.actual.id : -1
                 shell.ventanas = m.v
