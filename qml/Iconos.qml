@@ -32,6 +32,7 @@ QtObject {
     readonly property string nfc: "M6 9.5a5 5 0 0 1 0 5M9.500 7a9 9 0 0 1 0 10M13 4.500a13.500 13.500 0 0 1 0 15"
     readonly property string lugar: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 7.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"
     readonly property string recargar: "M19 12a7 7 0 1 1-2-5M19 4v4h-4"
+    readonly property string apagar: "M12 4v8M7.5 6.8a7.2 7.2 0 1 0 9 0"
     readonly property string bajar: "M12 4v11M8 11l4 4 4-4M5 19h14"
     readonly property string ajustes: "M5 7h8M17 7h2M5 12h2M11 12h8M5 17h6M15 17h4M15 5v4M9 10v4M13 15v4"
     readonly property string micro: "M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21"

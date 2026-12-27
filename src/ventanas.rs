@@ -15,11 +15,14 @@ struct Ventana {
     titulo: String,
     activa: bool,
     lista: bool,
+    /// Turno en que estuvo delante por última vez; el mayor es la más reciente.
+    uso: u64,
 }
 struct Mando {
     con: Connection,
     asiento: Option<WlSeat>,
     v: BTreeMap<u32, Ventana>,
+    turno: u64,
 }
 static MANDO: Mutex<Option<Mando>> = Mutex::new(None);
 
@@ -27,7 +30,12 @@ fn con<R>(f: impl FnOnce(&mut Mando) -> R) -> Option<R> {
     MANDO.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f)
 }
 fn publicar() {
-    let l = con(|m| m.v.iter().filter(|(_, v)| v.lista && !v.app.is_empty()).map(|(k, v)| json!({"id": k, "app": v.app, "titulo": v.titulo, "activa": v.activa})).collect::<Vec<_>>());
+    // Primero la última usada: así salen en Recientes.
+    let l = con(|m| {
+        let mut l: Vec<_> = m.v.iter().filter(|(_, v)| v.lista && !v.app.is_empty()).collect();
+        l.sort_by_key(|(_, v)| std::cmp::Reverse(v.uso));
+        l.into_iter().map(|(k, v)| json!({"id": k, "app": v.app, "titulo": v.titulo, "activa": v.activa})).collect::<Vec<_>>()
+    });
     crate::emitir(json!({"t": "ventanas", "v": l.unwrap_or_default()}));
 }
 
@@ -51,7 +59,10 @@ impl Dispatch<Gestor, ()> for E {
     fn event(_: &mut Self, _: &Gestor, e: gestor::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let gestor::Event::Toplevel { toplevel } = e {
             let id = toplevel.id().protocol_id();
-            con(|m| m.v.insert(id, Ventana { asa: toplevel, app: String::new(), titulo: String::new(), activa: false, lista: false }));
+            con(|m| {
+                m.turno += 1;
+                m.v.insert(id, Ventana { asa: toplevel, app: String::new(), titulo: String::new(), activa: false, lista: false, uso: m.turno })
+            });
         }
     }
     event_created_child!(E, Gestor, [gestor::EVT_TOPLEVEL_OPCODE => (Asa, ())]);
@@ -60,11 +71,18 @@ impl Dispatch<Asa, ()> for E {
     fn event(_: &mut Self, a: &Asa, e: asa::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let id = a.id().protocol_id();
         let avisar = con(|m| {
+            let turno = m.turno + 1;
             let Some(v) = m.v.get_mut(&id) else { return false };
             match e {
                 asa::Event::Title { title } => v.titulo = title,
                 asa::Event::AppId { app_id } => v.app = app_id,
-                asa::Event::State { state } => v.activa = state.chunks_exact(4).any(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]) == asa::State::Activated as u32),
+                asa::Event::State { state } => {
+                    v.activa = state.chunks_exact(4).any(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]) == asa::State::Activated as u32);
+                    if v.activa {
+                        v.uso = turno;
+                        m.turno = turno;
+                    }
+                }
                 asa::Event::Done => {
                     v.lista = true;
                     return true;
@@ -93,7 +111,7 @@ pub fn vigilar() {
 fn seguir() -> Result<(), Box<dyn std::error::Error>> {
     let c = Connection::connect_to_env()?;
     let mut cola = c.new_event_queue();
-    *MANDO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mando { con: c.clone(), asiento: None, v: BTreeMap::new() });
+    *MANDO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mando { con: c.clone(), asiento: None, v: BTreeMap::new(), turno: 0 });
     c.display().get_registry(&cola.handle(), ());
     let mut e = E;
     loop {

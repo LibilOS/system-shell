@@ -199,6 +199,18 @@ fn captura() {
         });
     }
 }
+/// Mantener el botón este tiempo abre el menú de apagado. A los 5 s systemd apaga, aunque la Shell no responda.
+const LARGA: Duration = Duration::from_millis(700);
+static PULSACION: AtomicU64 = AtomicU64::new(0);
+fn menu_apagado(cual: u64) {
+    std::thread::sleep(LARGA);
+    // Sigue siendo la misma pulsación, y no era para capturar la pantalla.
+    if ENCENDIDO.load(Ordering::Relaxed) && PULSACION.load(Ordering::Relaxed) == cual && !ANULA.load(Ordering::Relaxed) && !BAJAR.load(Ordering::Relaxed) {
+        ANULA.store(true, Ordering::Relaxed);
+        let _ = encender(true);
+        emitir(json!({"t": "energia"}));
+    }
+}
 fn leer(ruta: &str) -> std::io::Result<()> {
     let mut f = File::open(ruta)?;
     let mut desde: Option<Instant> = None;
@@ -239,10 +251,12 @@ fn leer(ruta: &str) -> std::io::Result<()> {
                 if BAJAR.load(Ordering::Relaxed) {
                     desde = None;
                     captura();
+                } else {
+                    let cual = PULSACION.fetch_add(1, Ordering::Relaxed) + 1;
+                    hilo("energia", move || menu_apagado(cual));
                 }
             }
-            // La pulsación larga es de systemd: apaga el equipo.
-            (1, 116, 0) if desde.take().is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) => {
+            (1, 116, 0) if desde.take().is_some_and(|t| t.elapsed() < LARGA) => {
                 let _ = encender(!ENCENDIDA.load(Ordering::Relaxed));
             }
             (1, 114, 1) if ENCENDIDO.load(Ordering::Relaxed) => {
@@ -253,5 +267,53 @@ fn leer(ruta: &str) -> std::io::Result<()> {
             (1, 114, 1 | 2) => sistema::volumen_paso(-5),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::io::Write;
+
+    /// Un botón simulado con una tubería: lo mismo que lee del equipo.
+    #[test]
+    fn mantener_encendido_abre_el_menu_y_soltar_no_apaga() {
+        let ruta = std::env::temp_dir().join(format!("libilos-boton-{}", std::process::id()));
+        let r = ruta.to_string_lossy().into_owned();
+        assert!(std::process::Command::new("mkfifo").arg(&r).status().unwrap().success());
+        let q = r.clone();
+        std::thread::spawn(move || leer(&q));
+        let mut f = fs::OpenOptions::new().write(true).open(&r).unwrap();
+        let mut boton = |codigo: u16, valor: i32| {
+            let mut b = [0u8; 24];
+            b[16..18].copy_from_slice(&1u16.to_ne_bytes());
+            b[18..20].copy_from_slice(&codigo.to_ne_bytes());
+            b[20..24].copy_from_slice(&valor.to_ne_bytes());
+            f.write_all(&b).unwrap();
+        };
+        let espera = |ms| std::thread::sleep(Duration::from_millis(ms));
+        // Corta: el menú no llega a abrirse, ni aunque se pulse otra vez enseguida.
+        boton(116, 1);
+        espera(200);
+        boton(116, 0);
+        espera(200);
+        boton(116, 1);
+        espera(400);
+        assert!(!ANULA.load(Ordering::Relaxed), "la primera pulsación no cuenta para la segunda");
+        espera(500);
+        assert!(ANULA.load(Ordering::Relaxed), "larga: menú abierto");
+        boton(116, 0);
+        espera(100);
+        assert!(!ANULA.load(Ordering::Relaxed) && !ENCENDIDO.load(Ordering::Relaxed));
+        // Con bajar volumen es una captura, no el menú.
+        let antes = PULSACION.load(Ordering::Relaxed);
+        boton(114, 1);
+        espera(50);
+        boton(116, 1);
+        espera(900);
+        assert_eq!(PULSACION.load(Ordering::Relaxed), antes);
+        boton(116, 0);
+        boton(114, 0);
+        let _ = fs::remove_file(ruta);
     }
 }

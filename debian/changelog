@@ -1,3 +1,12 @@
+libilos-shell (0.5.6) trixie; urgency=medium
+
+  * Las apps dentro de una carpeta ya se abren.
+  * Recientes: primero la última app usada.
+  * Mantener el botón de encendido abre un menú para apagar, reiniciar o bloquear.
+  * Linterna: nivel de luz en el panel; se recuerda.
+
+ -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 21:05:00 -0600
+
 libilos-shell (0.5.5) trixie; urgency=medium
 
   * NFC: interruptor en el panel y aviso con lo que trae la etiqueta. Nada se abre sin tocarlo.

@@ -53,6 +53,7 @@ Rectangle {
             Grid { visible: p.edita; width: parent.width; columns: 2; spacing: 10; Repeater { model: p.edita ? p.otros : []; Mando { required property var modelData; k: modelData; width: g.w; Trazo { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } width: 18; height: 18; d: Iconos.mas; grueso: 2.6 } Toque { onToque: Tema.poner("panel", Tema.a.panel.concat([modelData])) } } } }
             Deslizador { visible: !p.edita; width: parent.width; nombre: "Brillo"; icono: Tema.trazo("Pantalla"); valor: p.sh.estado.brillo || 0; onCambio: v => nucleo.orden({ o: "brillo", v: v }) }
             Deslizador { visible: !p.edita; width: parent.width; nombre: "Volumen"; icono: Tema.trazo("Sonido y vibración"); valor: Math.max(0, p.sh.estado.volumen || 0); onCambio: v => nucleo.orden({ o: "volumen", v: v }) }
+            Deslizador { visible: !p.edita && p.on("linterna", p.sh.estado.linterna); width: parent.width; nombre: "Linterna"; icono: Tema.trazo("luz"); valor: p.sh.estado.luz || 33; onCambio: v => nucleo.orden({ o: "fuerza_linterna", v: v }) }
             Widget { id: mu; visible: !p.edita && !!p.sh.medios; width: parent.width; height: 84; sh: p.sh; cual: "musica"; anchoC: 4; altoC: 1; MouseArea { anchors.fill: parent; onClicked: m => { if (!mu.tocar(m.x, m.y)) mu.abrir() } } }
             Row { visible: !p.edita; spacing: 10; width: parent.width
                 Repeater { model: [["Bloquear", () => nucleo.orden({ o: "bloquear" })], ["Editar", () => p.edita = true], ["Ajustes", () => p.sh.ajustar("")]]

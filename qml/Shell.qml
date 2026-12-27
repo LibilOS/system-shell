@@ -19,6 +19,8 @@ QtObject {
         if (llamada && llamada.estado === "entrante") verLlamada = true
     }
     readonly property QtObject parte8: Timer { interval: 1000; repeat: true; running: shell.candadoEspera > 0; onTriggered: shell.candadoEspera-- }
+    property bool energia: false         // menú del botón de encendido
+    onApagadaChanged: if (apagada) energia = false
     property bool apagada: false         // pantalla apagada con el botón
     property bool afuera: false          // hay una app del sistema delante
     property string pantalla: "inicio"
@@ -112,6 +114,7 @@ QtObject {
     }
     function atras() {
         if (Teclado.abierto) { Teclado.cerrar(); return }
+        if (energia) { energia = false; return }
         if (principal.dialogo.visible) { cerrarPregunta(); return }
         if (panel) { panel = false; return }
         if (verLlamada) { verLlamada = false; return }
@@ -164,6 +167,7 @@ QtObject {
                 if (!m.v && shell.trasAbrir) { const f = shell.trasAbrir; shell.trasAbrir = null; Qt.callLater(f) }
                 break
             case "pantalla": shell.apagada = !m.v; break
+            case "energia": Teclado.cerrar(); shell.energia = true; break
             case "volumen": shell.avisar("Volumen " + m.v + " %"); break
             case "estado": shell.estado = m.v; break
             case "apps": shell.apps = Catalogo.ordenar(m.v); bienvenida(); break
@@ -213,9 +217,9 @@ QtObject {
     }
 
     // La ventana completa se ve en la Shell, con una llamada o con el panel abierto sobre una app.
-    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || esperando !== null || alarma !== null)
+    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || esperando !== null || alarma !== null || energia)
     // Un aviso sobre una app no la mueve ni le quita los toques.
-    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null) && !panel && !verLlamada && !esperando && !alarma
+    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null) && !panel && !verLlamada && !esperando && !alarma && !energia
     readonly property bool sobra: !Teclado.pedido && !!actual && Catalogo.conTeclas.includes(minimo(actual.app))
     readonly property bool enApp: !bloqueado && afuera && (!completa || soloAviso)
     readonly property QtObject parte5: Principal { id: principal; objectName: "principal"; visible: false; sh: shell }

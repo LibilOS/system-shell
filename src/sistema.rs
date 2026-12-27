@@ -8,7 +8,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::{fs, thread};
 
-const LUZ: &str = "/sys/class/leds/white:flash/brightness";
+/// En los ensayos se usa un archivo corriente.
+fn luz_linterna() -> String {
+    std::env::var("LIBILOS_LINTERNA").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "/sys/class/leds/white:flash/brightness".into())
+}
 /// En los ensayos se usa una carpeta corriente en vez del control real.
 fn luz_pantalla() -> String {
     std::env::var("LIBILOS_BRILLO").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "/sys/class/backlight/backlight".into())
@@ -91,7 +94,7 @@ pub fn publicar() {
     let mut e = crate::equipo::estado();
     for (k, x) in json!({
         "bateria": bateria(), "brillo": brillo, "volumen": vol, "mudo": mudo,
-        "linterna": numero(LUZ) > 0.0, "red": red::estado()
+        "linterna": numero(&luz_linterna()) > 0.0, "luz": nivel_linterna(), "red": red::estado()
     }).as_object().into_iter().flatten() {
         e[k] = x.clone();
     }
@@ -132,11 +135,28 @@ pub fn volumen(v: f64) -> Result<(), String> {
     pactl(&["set-sink-volume", "@DEFAULT_SINK@", &format!("{}%", v.clamp(0.0, 100.0).round())]).map(|_| ())
 }
 
+/// Un tercio de la potencia: suficiente para alumbrar sin calentar el módulo.
+const NIVEL: f64 = 33.0;
+fn nivel_linterna() -> f64 {
+    crate::ajustes::leer()["linterna"].as_f64().unwrap_or(NIVEL).clamp(1.0, 100.0)
+}
+/// El 100 % es el máximo continuo que declara el equipo (150 mA), no el del destello.
+fn alumbrar(nivel: f64) -> Result<(), String> {
+    let f = luz_linterna();
+    let max = numero(&f.replace("/brightness", "/max_brightness"));
+    let n = if nivel > 0.0 { (max * nivel / 100.0).ceil().max(1.0) as u32 } else { 0 };
+    fs::write(f, n.to_string()).map_err(|e| e.to_string())
+}
 pub fn linterna(v: bool) -> Result<(), String> {
-    let max = numero("/sys/class/leds/white:flash/max_brightness");
-    // Un tercio de la potencia: suficiente para alumbrar sin calentar el módulo.
-    let n = if v { (max / 3.0).ceil().max(1.0) as u32 } else { 0 };
-    fs::write(LUZ, n.to_string()).map_err(|e| e.to_string())
+    alumbrar(if v { nivel_linterna() } else { 0.0 })
+}
+/// Cambia la fuerza. Solo alumbra si ya estaba encendida; se recuerda para la próxima vez.
+pub fn fuerza_linterna(v: f64) -> Result<(), String> {
+    let v = v.clamp(1.0, 100.0).round();
+    if numero(&luz_linterna()) > 0.0 {
+        alumbrar(v)?;
+    }
+    crate::ajustes::poner(&json!({"linterna": v}))
 }
 
 pub fn bloquear() -> Result<(), String> {

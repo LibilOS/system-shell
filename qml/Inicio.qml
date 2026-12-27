@@ -166,13 +166,15 @@ Item {
     Item { id: carpeta; anchors.fill: parent; visible: false
         property var it: ({ n: "", v: [] })
         function abrir(x) { it = x; visible = true }
+        // Al ocultarse se vacía la lista y desaparece la celda tocada: la app se recibe antes.
+        function usar(a) { visible = false; p.sh.abrir(a) }
         readonly property var lista: visible ? it.v.map(id => p.sh.appPorId(id)).filter(a => a) : []
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 } MouseArea { anchors.fill: parent; onClicked: carpeta.visible = false }
         Pieza { anchors.centerIn: parent; width: parent.width - 40; r: 34; color: Tema.hojaSolida; height: Math.min(parent.height - 160, tn.height + gc2.contentHeight + 56)
             MouseArea { anchors.fill: parent }
             Texto { id: tn; x: 22; y: 18; width: parent.width - 44; text: carpeta.it.n; t: 22; font.weight: Font.Bold }
             GridView { id: gc2; clip: true; anchors { fill: parent; topMargin: tn.height + 34; leftMargin: 10; rightMargin: 10; bottomMargin: 12 } boundsBehavior: Flickable.StopAtBounds; cellWidth: Math.floor(width / (p.cols - 1)); cellHeight: p.alto + 6; model: carpeta.lista
-                delegate: CeldaApp { required property var modelData; app: modelData; width: gc2.cellWidth; onToque: { carpeta.visible = false; p.sh.abrir(modelData) } onLarga: p.sh.menuApp(modelData, [{ n: "Sacar de la carpeta", i: Iconos.deshacer, f: () => p.sacar(carpeta.it, modelData.id) }]) } } }
+                delegate: CeldaApp { required property var modelData; app: modelData; width: gc2.cellWidth; onToque: carpeta.usar(modelData); onLarga: p.sh.menuApp(modelData, [{ n: "Sacar de la carpeta", i: Iconos.deshacer, f: () => p.sacar(carpeta.it, modelData.id) }]) } } }
         onVisibleChanged: if (!visible) it = { n: "", v: [] } }
     function sacar(it, id) {
         const d = copia(), igual = x => x.k === "carpeta" && x.n === it.n && x.v.join() === it.v.join(); carpeta.visible = false

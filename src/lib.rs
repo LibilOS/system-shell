@@ -130,6 +130,7 @@ fn ejecutar(v: Value) {
         }
         "volumen" => sistema::volumen(n("v")),
         "linterna" => sistema::linterna(b("v")),
+        "fuerza_linterna" => sistema::fuerza_linterna(n("v")),
         "bloquear" => sistema::bloquear(),
         "pantalla" => pantalla::encender(b("v")),
         "apagar" => sistema::energia("PowerOff"),
@@ -175,7 +176,7 @@ fn ejecutar(v: Value) {
         eprintln!("libilos: {} falló: {e}", s("o"));
         aviso(&bus::explicar(&e));
     }
-    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "avion", "compartir", "ahorro", "ubicacion", "nfc", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
+    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "fuerza_linterna", "avion", "compartir", "ahorro", "ubicacion", "nfc", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
         std::thread::sleep(std::time::Duration::from_millis(350));
         sistema::publicar();
     }

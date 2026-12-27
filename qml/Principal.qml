@@ -83,6 +83,7 @@ Window {
             x: 10; y: w.alturaAviso; width: parent.width - 20; color: Tema.p.card; border.width: 2; border.color: Tema.borde
             MouseArea { anchors.fill: parent; z: -1; property real y0; onPressed: e => y0 = e.y; onReleased: e => { if (y0 - e.y > 25) w.sh.nota = null; else if (w.sh.nota) w.sh.usarNota(w.sh.nota, "default") } }
         }
+        Energia { anchors.fill: parent; sh: w.sh; visible: w.sh.energia; z: 7 }
         TecladoVista { z: 5; visible: Teclado.abierto && !w.sh.panel && !w.sh.verLlamada; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
         Pieza {
             z: 6; visible: w.sh.avisoTexto; r: 24; color: w.sh.candado ? Tema.teclaPin : Tema.encendido; x: 24; width: parent.width - 48; height: av.height + 32
