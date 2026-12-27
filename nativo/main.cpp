@@ -13,6 +13,7 @@
 
 extern "C" {
 void libilos_iniciar(void (*f)(void *, const char *), void *ctx);
+void libilos_escritorio(void (*f)(void *, const char *), void *ctx);
 void libilos_orden(const char *texto);
 }
 
@@ -42,6 +43,23 @@ public:
 #endif
         // En versiones anteriores la medida sale de la ventana y de sus anclas.
         if (alto > 0) w->setHeight(alto);
+    }
+    // Las capas del escritorio: fondo, barra de tareas y menú. El menú pide el teclado para buscar.
+    Q_INVOKABLE void capaEscritorio(QQuickWindow *w, const QString &cual, int alto) {
+        using L = LayerShellQt::Window;
+        auto *l = L::get(w);
+        const bool barra = cual == QLatin1String("barra"), fondo = cual == QLatin1String("fondo");
+        l->setLayer(fondo ? L::LayerBackground : barra ? L::LayerTop : L::LayerOverlay);
+        l->setExclusiveZone(barra ? alto : fondo ? -1 : 0);
+        l->setKeyboardInteractivity(L::KeyboardInteractivityNone);
+        l->setScope(QStringLiteral("libilos-escritorio-") + cual);
+        L::Anchors a = L::Anchors(L::AnchorLeft) | L::AnchorRight | L::AnchorBottom;
+        if (!barra) a |= L::AnchorTop;
+        l->setAnchors(a);
+#ifdef CAPA_CON_MEDIDA
+        l->setDesiredSize(QSize(0, barra ? alto : 0));
+#endif
+        if (barra) w->setHeight(alto);
     }
     // Con el teléfono bloqueado, un teclado conectado no debe escribir en la app de debajo.
     Q_INVOKABLE void teclado(QQuickWindow *w, bool propio) {
@@ -82,10 +100,12 @@ int main(int argc, char **argv) {
     Sistema s;
     QQmlApplicationEngine e;
     e.rootContext()->setContextProperty(QStringLiteral("nucleo"), &s);
-    e.load(QUrl(QStringLiteral("qrc:/qml/Shell.qml")));
+    // La barra de tareas del modo escritorio es otro proceso de este mismo programa.
+    const bool escritorio = app.arguments().contains(QStringLiteral("--escritorio"));
+    e.load(QUrl(escritorio ? QStringLiteral("qrc:/qml/Escritorio.qml") : QStringLiteral("qrc:/qml/Shell.qml")));
     if (e.rootObjects().isEmpty()) return 1;
     if (const auto r = qgetenv("LIBILOS_PRUEBA"); !r.isEmpty()) ensayo::servir(QString::fromUtf8(r), &s, [&s](const QVariantMap &m) { emit s.evento(m); });
-    libilos_iniciar(&Sistema::recibir, &s);
+    escritorio ? libilos_escritorio(&Sistema::recibir, &s) : libilos_iniciar(&Sistema::recibir, &s);
     const int r = app.exec();
     // Los hilos del núcleo no terminan solos; el proceso sí.
     _exit(r);

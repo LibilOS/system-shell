@@ -6,6 +6,7 @@ mod bus;
 mod casa;
 mod clave;
 mod equipo;
+mod escritorio;
 mod gustos;
 mod llamadas;
 mod lugar;
@@ -72,12 +73,32 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("nfc", nfc::vigilar);
 }
 
+/// La barra de tareas del modo escritorio: solo apps, ventanas y ajustes. No toca llamadas, avisos ni bloqueo.
+/// # Safety
+/// Lo mismo que `libilos_iniciar`.
+#[no_mangle]
+pub unsafe extern "C" fn libilos_escritorio(f: Aviso, ctx: *mut c_void) {
+    if SALIDA.set(Salida { f, ctx: ctx as usize }).is_err() {
+        return;
+    }
+    emitir(json!({"t": "ajustes", "v": ajustes::leer()}));
+    hilo("ajustes", ajustes::vigilar);
+    hilo("apps", apps::vigilar);
+    hilo("escritorio", escritorio::vigilar);
+}
+
 /// # Safety
 /// `texto` debe ser una cadena UTF-8 terminada en cero.
 #[no_mangle]
 pub unsafe extern "C" fn libilos_orden(texto: *const c_char) {
     let Ok(t) = CStr::from_ptr(texto).to_str() else { return };
     let Ok(v) = serde_json::from_str::<Value>(t) else { return };
+    if escritorio::es() {
+        if let Err(x) = escritorio::orden(&v) {
+            aviso(&bus::explicar(&x));
+        }
+        return;
+    }
     // Las letras van en orden y sin esperar turno.
     if let Some(o @ ("texto" | "tecla")) = v["o"].as_str() {
         let x = v["v"].as_str().unwrap_or_default();
@@ -170,6 +191,7 @@ fn ejecutar(v: Value) {
             std::thread::spawn(gustos::avisar);
             Ok(())
         }
+        "reservar" => escritorio::reservar(b("v")),
         "borrar_registro" => llamadas::borrar_registro(),
         otra => Err(format!("orden desconocida: {otra}")),
     };

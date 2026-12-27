@@ -19,6 +19,8 @@ Item {
             visible: !!e.sh.modem.registrado; anchors.verticalCenter: parent.verticalCenter; spacing: 2; height: 12
             Repeater { model: 4; Rectangle { required property int index; width: 3; height: 4 + index * 2.6; anchors.bottom: parent.bottom; radius: 1; color: e.tinta; opacity: (e.sh.modem.senal || 0) > index * 25 ? 1 : 0.35 } }
         }
+        // Se está viendo en otra pantalla: también se avisa en el bloqueo.
+        Rectangle { visible: e.sh.transmite; width: 26; height: 20; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: Tema.sol; Accessible.name: "Transmitiendo"; Trazo { anchors.centerIn: parent; width: 15; height: 15; d: Tema.trazo("Transmitir"); color: Tema.tinta; grueso: 2.4 } }
         Repeater { model: [[e.sh.noMolestar, Tema.trazo("nm")], [e.sh.proxima > 0, Iconos.alarma], [!!e.sh.estado.avion, "M12 3c1 0 1.500 1.200 1.500 2.500V10l7 4.500v2l-7-2v4l2 1.500V21L12 20l-3.500 1v-1l2-1.500v-4l-7 2v-2l7-4.500V5.500C10.500 4.200 11 3 12 3z"], [!!e.sh.red.bt_nombre, Tema.trazo("bt")], [!!e.sh.red.compartir, "M12 13.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM8.500 15.500a5 5 0 1 1 7 0M5.800 18.200a8.800 8.800 0 1 1 12.400 0"]].filter(x => x[0]).slice(0, 3)
             Trazo { required property var modelData; width: 17; height: 17; anchors.verticalCenter: parent.verticalCenter; d: modelData[1]; color: e.tinta; grueso: 2.2 } }
         Trazo { visible: !!e.sh.red.ssid; width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter; d: Tema.trazo("wifi"); color: e.tinta; grueso: 2.2 }

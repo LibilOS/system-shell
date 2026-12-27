@@ -96,11 +96,18 @@ QtObject {
     function nombreDe(n) { if (!n) return "Número oculto"; const k = n.replace(/\D/g, "").slice(-10), c = k.length > 6 ? contactos.find(x => x.numeros.some(y => y[1].slice(-10) === k)) : null; return c ? c.nombre : n }
     function modoAvisos(id) { return (Tema.a.avisosApps || {})[id] || "si" }
     function ponerAvisos(id, v) { const o = Object.assign({}, Tema.a.avisosApps || {}); if (v === "si") delete o[id]; else o[id] = v; Tema.poner("avisosApps", o); avisar(v === "no" ? "Esta app ya no enviará avisos." : v === "callada" ? "Sus avisos llegarán sin sonido." : "Avisos permitidos.") }
+    // La que se veía se fue al escritorio. Se espera un poco: al pasar de una app a otra hay un instante sin ninguna.
+    readonly property QtObject parte14: Timer { id: sinFrente; interval: 200; onTriggered: if (shell.afuera && !shell.actual && !shell.esperando) shell.afuera = false }
     readonly property QtObject parte13: Timer { id: captura; interval: 450; onTriggered: nucleo.orden({ o: "capturar" }) }
     function capturar() { panel = false; captura.restart() }
     property var llamada: null
     property bool verLlamada: false
     property bool banner: false
+    // Una llamada no se ve en la pantalla a la que se transmite.
+    readonly property bool reservado: verLlamada || banner
+    onReservadoChanged: nucleo.orden({ o: "reservar", v: reservado })
+    // El aviso fijo de Transmitir dura lo mismo que la transmisión.
+    readonly property bool transmite: notas.some(n => minimo(n.escritorio) === "org.libilos.transmitir")
     property bool altavoz: false
     property bool silencio: false
     property real inicioLlamada: 0
@@ -190,6 +197,7 @@ QtObject {
                 shell.origen = o
                 if (nueva && shell.esperando) { shell.esperando = null; abriendo.stop(); shell.panel = false; shell.afuera = true }
                 // Se cerró la que se veía y ninguna tomó su lugar: se vuelve a la que la abrió o, si no, a Inicio.
+                if (act) sinFrente.stop(); else if (previa >= 0 && viva(previa)) sinFrente.restart()
                 if (!m.v.length || (previa >= 0 && !m.v.some(v => v.id === previa || v.activa))) {
                     if (shell.afuera && de !== undefined && viva(de)) shell.activar(de); else shell.afuera = false
                 }

@@ -1,0 +1,4 @@
+#!/bin/sh
+# La abre el compositor al empezar el modo escritorio, y la cierra al terminar. Las apps que abre siguen vivas.
+export LIBILOS_BASE=debian XDG_CURRENT_DESKTOP=LibilOS:GNOME
+exec setpriv --inh-caps=-all --ambient-caps=-all /usr/bin/libilos-shell --escritorio
