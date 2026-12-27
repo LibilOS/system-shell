@@ -1,3 +1,9 @@
+libilos-shell (0.5.8) trixie; urgency=medium
+
+  * Al cerrar una app se vuelve a la que la abrió.
+
+ -- LibilOS <libilos@localhost>  Sun, 27 Dec 2026 10:30:00 -0600
+
 libilos-shell (0.5.7) trixie; urgency=medium
 
   * La pantalla la dibuja el compositor propio. Si falla, vuelve a phoc hasta reiniciar.

@@ -136,7 +136,10 @@ QtObject {
         esperando = a; abriendo.restart()
         nucleo.orden({ o: "abrir", id: a.id })
     }
-    function activar(id) { nucleo.orden({ o: "ventana", accion: "activar", id: id }); panel = false; esperando = null; afuera = true }
+    // Qué app abrió a cuál, para volver a ella al cerrar la segunda. Lo que se abre desde la Shell no tiene origen.
+    // Son números reales porque los identificadores no caben en un entero.
+    property var origen: ({}); property real frente: -1; property real elegida: -1
+    function activar(id) { elegida = id; nucleo.orden({ o: "ventana", accion: "activar", id: id }); panel = false; esperando = null; afuera = true }
     // Mientras la app crea su ventana se muestra su icono.
     property var esperando: null
     readonly property QtObject parte2: Timer { id: abriendo; interval: 15000; onTriggered: if (shell.esperando) { shell.avisar(shell.esperando.nombre + " tarda en abrir."); shell.esperando = null } }
@@ -175,9 +178,21 @@ QtObject {
                 const antes = shell.ventanas.map(v => v.id), previa = shell.actual ? shell.actual.id : -1
                 shell.ventanas = m.v
                 const nueva = m.v.find(v => !antes.includes(v.id) || (v.activa && v.id !== previa))
+                const act = m.v.find(v => v.activa), de = shell.origen[previa], viva = id => m.v.some(v => v.id === id)
+                // Los identificadores se reutilizan: lo de las apps cerradas se olvida.
+                const o = {}; for (const k in shell.origen) if (viva(Number(k)) && viva(shell.origen[k])) o[k] = shell.origen[k]
+                if (!viva(shell.frente)) shell.frente = -1
+                if (act && act.id !== shell.frente) {
+                    if (shell.esperando || shell.elegida === act.id || !shell.afuera || shell.frente < 0) delete o[act.id]
+                    else if (o[shell.frente] !== act.id) o[act.id] = shell.frente
+                    shell.frente = act.id; shell.elegida = -1
+                }
+                shell.origen = o
                 if (nueva && shell.esperando) { shell.esperando = null; abriendo.stop(); shell.panel = false; shell.afuera = true }
-                // Se cerró la que se veía y ninguna tomó su lugar: se vuelve a Inicio.
-                if (!m.v.length || (previa >= 0 && !m.v.some(v => v.id === previa || v.activa))) shell.afuera = false
+                // Se cerró la que se veía y ninguna tomó su lugar: se vuelve a la que la abrió o, si no, a Inicio.
+                if (!m.v.length || (previa >= 0 && !m.v.some(v => v.id === previa || v.activa))) {
+                    if (shell.afuera && de !== undefined && viva(de)) shell.activar(de); else shell.afuera = false
+                }
                 break
             }
             case "pantallas": shell.pantallas = m.v; shell.buscandoPantallas = m.buscando; break
