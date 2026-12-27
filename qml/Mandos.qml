@@ -3,7 +3,7 @@ import QtQuick
 import "."
 // Botones del panel: qué muestran y qué hacen. Se eligen y ordenan en el propio panel.
 QtObject {
-    readonly property var todos: ["wifi", "datos", "bt", "cast", "linterna", "nm", "avion", "compartir", "ahorro", "oscuro", "captura", "grabar", "girar", "ubicacion", "silencio", "alarma"]
+    readonly property var todos: ["wifi", "datos", "bt", "cast", "linterna", "nm", "avion", "compartir", "ahorro", "oscuro", "captura", "grabar", "girar", "ubicacion", "nfc", "silencio", "alarma"]
     // { n: nombre, i: dibujo, v: encendido, s: estado, larga: sección de Ajustes, momento: no se queda encendido }
     function de(k, sh, on) {
         const r = sh.red, m = sh.modem, e = sh.estado
@@ -22,6 +22,7 @@ QtObject {
         case "grabar": return { n: "Grabar pantalla", i: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", v: !!e.grabando, s: e.grabando ? "Grabando" : "Apagado" }
         case "girar": return { n: "Girar", i: "M19 12a7 7 0 1 1-2-5M19 4v4h-4M9.500 9.500h5v5h-5z", v: on("girar", e.girar), s: on("girar", e.girar) ? "Automático" : "Fijo en vertical" }
         case "ubicacion": return { n: "Ubicación", i: Iconos.lugar, v: on("ubicacion", e.ubicacion), s: on("ubicacion", e.ubicacion) ? "Encendida" : "Apagada", larga: "privacidad" }
+        case "nfc": return { n: "NFC", i: Iconos.nfc, v: on("nfc", e.nfc), s: on("nfc", e.nfc) ? "Encendido" : "Apagado", larga: "nfc" }
         case "silencio": return { n: "Silencio", i: "M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5", v: on("silencio", e.mudo), s: on("silencio", e.mudo) ? "Sin sonido" : "Con sonido", larga: "sonido" }
         case "alarma": return { n: "Alarma", i: Iconos.alarma, v: sh.proxima > 0, s: sh.proxima ? Fecha.corta(new Date(sh.proxima * 1000)) : "Ninguna" }
         }

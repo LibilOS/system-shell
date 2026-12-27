@@ -9,6 +9,7 @@ mod equipo;
 mod gustos;
 mod llamadas;
 mod lugar;
+mod nfc;
 mod palabras;
 mod pantalla;
 mod red;
@@ -67,6 +68,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("oreja", sensores::vigilar_oreja);
     hilo("copiado", palabras::vigilar);
     hilo("lugar", lugar::vigilar);
+    hilo("nfc", nfc::vigilar);
 }
 
 /// # Safety
@@ -140,6 +142,7 @@ fn ejecutar(v: Value) {
         "compartir" => red::compartir(b("v")),
         "ahorro" => equipo::ahorro(b("v")),
         "ubicacion" => equipo::ubicacion(b("v")),
+        "nfc" => nfc::poner(b("v")),
         "silencio" => sistema::silenciar(b("v")),
         "vibrar_tecla" => { std::thread::spawn(|| gustos::sonar("vibra:tecla", 0.0, true)); Ok(()) }
         "capturar" => equipo::capturar(),
@@ -172,7 +175,7 @@ fn ejecutar(v: Value) {
         eprintln!("libilos: {} falló: {e}", s("o"));
         aviso(&bus::explicar(&e));
     }
-    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "avion", "compartir", "ahorro", "ubicacion", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
+    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "avion", "compartir", "ahorro", "ubicacion", "nfc", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
         std::thread::sleep(std::time::Duration::from_millis(350));
         sistema::publicar();
     }

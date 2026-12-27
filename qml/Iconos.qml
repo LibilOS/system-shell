@@ -29,6 +29,7 @@ QtObject {
     readonly property string mensaje: "M4 5.5h16v11H10l-4.5 3.5v-3.5H4z"
     readonly property string persona: "M12 4.5a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM5 20c.5-4 3.5-6 7-6s6.5 2 7 6"
     readonly property string enviar: "M4 12l16-7.5L15 20l-3.5-6.5z"
+    readonly property string nfc: "M6 9.5a5 5 0 0 1 0 5M9.500 7a9 9 0 0 1 0 10M13 4.500a13.500 13.500 0 0 1 0 15"
     readonly property string lugar: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 7.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"
     readonly property string recargar: "M19 12a7 7 0 1 1-2-5M19 4v4h-4"
     readonly property string bajar: "M12 4v11M8 11l4 4 4-4M5 19h14"

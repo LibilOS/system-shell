@@ -6,7 +6,7 @@ def cl(**m):
 print(cl(o='estado')); print(cl(o='poner', tipo='pin', clave='', nueva='246810')); print(cl(o='estado'))
 abrir(espera=2.5); foto('40-portada'); ve('Desliza hacia arriba')
 avisa('Mensajes', 'org.libilos.Mensajes', 'Ana', 'Nos vemos a las 5'); foto('41-aviso-app'); nove('Nos vemos')
-tema(avisos='todo'); foto('42-aviso-todo'); ve('Nos vemos'); tema(avisos='cuenta'); foto('43-aviso-cuenta'); ve('1 notificación'); tema(reloj='apilado'); foto('44-apilado'); tema(reloj='lateral', contraste='si', texto='enorme'); foto('45-enorme'); tema()
+tema(avisos='todo'); foto('42-aviso-todo'); ve('Nos vemos'); tema(avisos='cuenta'); foto('43-aviso-cuenta'); ve('1 notificación'); tema(reloj='apilado'); foto('44-apilado'); tema(reloj='lateral', contraste='si', texto='enorme'); foto('45-enorme'); tema(iniciado='si')
 arrastra((200, 700), (200, 300)); time.sleep(.4); foto('46-clave'); ve('Escribe tu PIN')
 for d in '111111': toca(d, e=.15)
 time.sleep(1.2); foto('47-mal')

@@ -20,6 +20,6 @@ Pieza {
         Texto { visible: text; width: parent.width; text: n.nota.titulo || ""; font.weight: Font.DemiBold; maximumLineCount: 2; elide: Text.ElideRight }
         Texto { visible: text; width: parent.width; text: n.nota.texto || ""; color: Tema.suave; maximumLineCount: n.lineas; elide: Text.ElideRight }
         Row { visible: n.botones.length > 0; topPadding: 10; spacing: 8; width: parent.width; z: 2
-            Repeater { model: n.botones; Boton { required property var modelData; width: (c.width - 8 * (n.botones.length - 1)) / n.botones.length; implicitHeight: 46; height: 46; texto: modelData.n; color: Tema.apagado; tinta: Tema.texto; onToque: { n.sh.usarNota(n.nota, modelData.k); n.usada() } } } }
+            Repeater { model: n.botones; Boton { required property var modelData; width: (c.width - 8 * (n.botones.length - 1)) / n.botones.length; implicitHeight: 46; height: 46; texto: modelData.n; color: Tema.apagado; tinta: Tema.texto; onToque: { const q = n; q.sh.usarNota(q.nota, modelData.k); q.usada() } } } }
     }
 }

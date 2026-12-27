@@ -75,6 +75,17 @@ impl Avisos {
         cerrar(id, 3);
     }
 }
+/// Aviso de la propia Shell. Sin remitente: sus botones los atiende `nfc`.
+pub fn propio(antes: u32, app: &str, titulo: &str, texto: &str, botones: &[(&str, &str)]) -> u32 {
+    let mut a = ABIERTAS.lock().unwrap_or_else(|e| e.into_inner());
+    let id = if a.get(&antes).is_some_and(|x| x.0.is_empty()) { antes } else { SIGUIENTE.fetch_add(1, Ordering::Relaxed).max(1) };
+    a.insert(id, (String::new(), false));
+    drop(a);
+    let acciones: Vec<_> = botones.iter().map(|b| json!({"k": b.0, "n": b.1})).collect();
+    // `directa`: la persona acaba de pedirlo al acercar la etiqueta, así que se ve también en No molestar. Sin botones no se queda.
+    emitir(json!({"t": "notificacion", "id": id, "app": app, "escritorio": "", "titulo": titulo.chars().take(160).collect::<String>(), "texto": texto, "acciones": acciones, "urgencia": 1, "pasajera": botones.is_empty(), "directa": true}));
+    id
+}
 fn senal(quien: &str, n: &str, cuerpo: &(impl serde::Serialize + zbus::zvariant::DynamicType)) {
     if let Some(c) = CON.get().filter(|_| !quien.is_empty()) {
         let _ = c.emit_signal(Some(quien), RUTA, NOMBRE, n, cuerpo);
@@ -92,6 +103,10 @@ fn cerrar(id: u32, motivo: u32) {
 pub fn usar(id: u32, accion: &str) {
     let q = ABIERTAS.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned();
     let Some((q, sigue)) = q else { return };
+    if q.is_empty() {
+        cerrar(id, 2);
+        return crate::nfc::usar(id, accion);
+    }
     if !accion.is_empty() {
         // Si quien avisó ya no está, abre su app la Shell.
         let viva = CON.get().and_then(|c| c.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "NameHasOwner", &(q.as_str(),)).ok()).and_then(|m| m.body().deserialize::<bool>().ok()).unwrap_or(false);

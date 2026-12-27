@@ -184,7 +184,7 @@ QtObject {
                 const n = Object.assign({ hora: Date.now() }, m), igual = x => m.id > 0 && x.id === m.id
                 const nueva = !shell.notas.some(igual)
                 if (!m.pasajera) shell.notas = [n].concat(shell.notas.filter(x => !igual(x))).slice(0, 30)
-                if (shell.noMolestar || m.urgencia === 0 || modo === "callada") break
+                if (!m.directa && (shell.noMolestar || m.urgencia === 0 || modo === "callada")) break
                 if (!shell.candado && !shell.apagada && !shell.panel && !shell.verLlamada) { shell.nota = n; notaFin.restart() }
                 if (nueva) nucleo.orden({ o: "avisar" })
                 break

@@ -246,7 +246,7 @@ pub fn conectar(nombre: &str, clave: &str, seguridad: &str) -> Result<(), String
     Ok(())
 }
 
-fn intentar(nombre: &str, clave: &str, seguridad: &str) -> Result<(), String> {
+pub fn intentar(nombre: &str, clave: &str, seguridad: &str) -> Result<(), String> {
     let c = bus::sistema()?;
     let d = dispositivo(&c, 2).ok_or("No se encontró el Wi-Fi del equipo.")?;
     let nm = bus::proxy(&c, NM, RUTA, NM)?;

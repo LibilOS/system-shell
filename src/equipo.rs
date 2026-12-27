@@ -10,10 +10,10 @@ fn hay(p: &str) -> bool {
 }
 pub fn estado() -> Value {
     let a = ajustes::leer();
-    json!({"avion": !a["avion"].is_null(), "ahorro": a["ahorro"] == true, "ubicacion": a["ubicacion"] == true,
+    json!({"avion": !a["avion"].is_null(), "ahorro": a["ahorro"] == true, "ubicacion": a["ubicacion"] == true, "nfc": a["nfc"] == true,
         "grabando": GRABA.lock().unwrap_or_else(|e| e.into_inner()).is_some(),
         "girar": a["girar"] == true,
-        "puede": {"girar": sensores::hay_giro(), "grabar": hay("wf-recorder"), "captura": hay("grim")}})
+        "puede": {"girar": sensores::hay_giro(), "grabar": hay("wf-recorder"), "captura": hay("grim"), "nfc": crate::nfc::hay()}})
 }
 /// Apaga las tres radios y recuerda cuáles estaban encendidas para devolverlas.
 pub fn avion(v: bool) -> Result<(), String> {

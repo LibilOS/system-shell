@@ -1,3 +1,9 @@
+libilos-shell (0.5.5) trixie; urgency=medium
+
+  * NFC: interruptor en el panel y aviso con lo que trae la etiqueta. Nada se abre sin tocarlo.
+
+ -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 19:45:00 -0600
+
 libilos-shell (0.5.4) trixie; urgency=medium
 
   * Ubicación: las apps con permiso ya pueden recibir la posición. Apagarla corta a todas.
