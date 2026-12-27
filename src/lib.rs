@@ -17,6 +17,7 @@ mod sensores;
 mod sistema;
 mod teclado;
 mod ventanas;
+mod vibra;
 
 use serde_json::{json, Value};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -145,7 +146,7 @@ fn ejecutar(v: Value) {
         "ubicacion" => equipo::ubicacion(b("v")),
         "nfc" => nfc::poner(b("v")),
         "silencio" => sistema::silenciar(b("v")),
-        "vibrar_tecla" => { std::thread::spawn(|| gustos::sonar("vibra:tecla", 0.0, true)); Ok(()) }
+        "vibrar_tecla" => { std::thread::spawn(vibra::toque); Ok(()) }
         "capturar" => equipo::capturar(),
         "grabar" => equipo::grabar(b("v")),
         "previa" => equipo::previa(n("id") as u32),
