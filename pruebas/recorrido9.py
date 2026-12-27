@@ -28,7 +28,11 @@ os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
 L = [subprocess.Popen([sys.executable, f], stderr=open(E + '/falsos.log', 'a')) for f in (E + '/sensor.py', E + '/modem-falso.py')]; atexit.register(lambda: [x.kill() for x in L])
 def cl(**m):
     s = socket.socket(socket.AF_UNIX); s.settimeout(8); s.connect(E + '/clave/zocalo'); s.sendall((json.dumps(m) + '\n').encode()); return json.loads(s.makefile().readline())
-def luce(): return json.loads(subprocess.run(['swaymsg', '-s', glob.glob(os.environ['XDG_RUNTIME_DIR'] + '/sway-ipc*')[0], '-t', 'get_outputs'], capture_output=True, text=True).stdout)[0]['power']
+def luce():
+    """Encendida o no. El compositor propio no entrega copias con la pantalla apagada."""
+    z = glob.glob(os.environ['XDG_RUNTIME_DIR'] + '/sway-ipc*')
+    if not z: return subprocess.run(['timeout', '4', 'grim', E + '/luce.png'], capture_output=True).returncode == 0
+    return json.loads(subprocess.run(['swaymsg', '-s', z[0], '-t', 'get_outputs'], capture_output=True, text=True).stdout)[0]['power']
 def oreja(v): open(E + '/cerca', 'w').close() if v else os.remove(E + '/cerca'); time.sleep(1)
 def falso(m, *a): import dbus; return dbus.SessionBus().get_object('org.freedesktop.ModemManager1', '/org/freedesktop/ModemManager1/Modem/0').get_dbus_method(m, 'org.libilos.ModemFalso')(*a)
 def pedidos(): return open(E + '/pedidos').read().split() if os.path.exists(E + '/pedidos') else []
