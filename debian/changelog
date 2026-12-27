@@ -1,3 +1,9 @@
+libilos-shell (0.5.7) trixie; urgency=medium
+
+  * La pantalla la dibuja el compositor propio. Si falla, vuelve a phoc hasta reiniciar.
+
+ -- LibilOS <libilos@localhost>  Sat, 26 Dec 2026 23:50:00 -0600
+
 libilos-shell (0.5.6) trixie; urgency=medium
 
   * Las apps dentro de una carpeta ya se abren.

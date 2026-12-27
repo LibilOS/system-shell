@@ -1,0 +1,19 @@
+#!/bin/sh
+# Abre el compositor de LibilOS. Si no llega a pintar, o se cae varias veces, este encendido sigue con phoc.
+# Al reiniciar el teléfono se intenta otra vez con el propio. Lo ejecuta libilos-sesion.service.
+D=${RUNTIME_DIRECTORY:-/run/libilos-sesion}
+conf="-C /etc/libilos/phoc.ini -E /usr/lib/libilos/sesion"
+ahora=$(cut -d. -f1 /proc/uptime)
+if [ ! -e "$D/phoc" ] && [ -s "$D/intentos" ]; then
+  # Cada línea es la hora de un intento. Llegar aquí otra vez significa que el último terminó.
+  if awk -v a="$ahora" '{u = $1; if (a - $1 < 3600) n++} END {exit !(a - u < 40 || n >= 3)}' "$D/intentos"; then
+    echo "el compositor propio falló: phoc hasta reiniciar" >&2; : > "$D/phoc"
+  fi
+fi
+[ ! -e "$D/phoc" ] && [ -x /usr/bin/libilos-compositor ] || exec /usr/bin/phoc $conf
+echo "$ahora" >> "$D/intentos"
+export LIBILOS_LISTO="$D/listo"; rm -f "$LIBILOS_LISTO"
+# El compositor crea «listo» cuando el panel confirma el primer cuadro. Sin él, la pantalla está negra: se cierra.
+yo=$$
+( ( sleep 25; [ -e "$LIBILOS_LISTO" ] || [ "$(cat /proc/$yo/comm 2>/dev/null)" != libilos-composi ] || { echo "el compositor propio no pintó: se cierra" >&2; kill -KILL $yo; } ) & )
+exec /usr/bin/libilos-compositor $conf

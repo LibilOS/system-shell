@@ -13,7 +13,7 @@ override_dh_auto_test:
 override_dh_auto_install:
 	install -D -m755 -t debian/libilos-shell/usr/lib/libilos $(addprefix $(CARGO_TARGET_DIR)/release/,libilos-clave)
 	install -D -m755 build/libilos-shell debian/libilos-shell/usr/bin/libilos-shell
-	install -m755 sesion/sesion debian/libilos-shell/usr/lib/libilos/sesion
+	install -m755 sesion/sesion sesion/compositor debian/libilos-shell/usr/lib/libilos/
 	install -D -m644 sesion/libilos-sesion.pam debian/libilos-shell/etc/pam.d/libilos-sesion
 	install -D -m644 fuentes/OFL.txt debian/libilos-shell/usr/share/doc/libilos-shell/copyright-Gabarito
 # Los servicios los activa postinst; actualizar no los reinicia, para no cortar una llamada ni la pantalla.

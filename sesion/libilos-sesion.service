@@ -6,7 +6,7 @@ Conflicts=getty@tty1.service
 ConditionPathExists=/dev/dri/card0
 # Si no logra abrirse, vuelve la consola.
 StartLimitIntervalSec=120
-StartLimitBurst=3
+StartLimitBurst=5
 OnFailure=getty@tty1.service
 
 [Service]
@@ -22,7 +22,11 @@ UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=LibilOS:GNOME LANG=es_MX.UTF-8
 WorkingDirectory=~
-ExecStart=/usr/bin/phoc -C /etc/libilos/phoc.ini -E /usr/lib/libilos/sesion
+# Dura todo el encendido: recuerda si el compositor propio falló.
+RuntimeDirectory=libilos-sesion
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/lib/libilos/compositor
 Restart=always
 RestartSec=2
 
