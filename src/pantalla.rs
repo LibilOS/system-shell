@@ -135,8 +135,10 @@ pub fn despertar() {
 
 /// Lee solo los botones y la pantalla táctil del equipo, nunca un teclado conectado.
 pub fn vigilar_botones() {
-    if std::env::var_os("LIBILOS_BOTONES").is_none() {
-        return;
+    let Some(b) = std::env::var_os("LIBILOS_BOTONES") else { return };
+    // En los ensayos, los botones son tuberías con nombre.
+    for r in b.to_string_lossy().split(':').filter(|r| r.starts_with('/')).map(String::from) {
+        hilo("botones", move || drop(leer(&r)));
     }
     hilo("reposo", reposo);
     let Ok(d) = fs::read_dir("/sys/class/input") else { return };
@@ -189,8 +191,25 @@ fn reposo() {
 static ENCENDIDO: AtomicBool = AtomicBool::new(false);
 static BAJAR: AtomicBool = AtomicBool::new(false);
 static ANULA: AtomicBool = AtomicBool::new(false);
+/// Cuántas veces se pulsaron los dos botones juntos.
+static JUNTOS: AtomicU64 = AtomicU64::new(0);
+/// Bajar volumen espera un instante: si llega también Encendido, era una captura.
+const ESPERA: Duration = Duration::from_millis(150);
+fn bajar_volumen() {
+    if ENCENDIDO.load(Ordering::Relaxed) {
+        return;
+    }
+    let antes = JUNTOS.load(Ordering::Relaxed);
+    hilo("volumen", move || {
+        std::thread::sleep(ESPERA);
+        if JUNTOS.load(Ordering::Relaxed) == antes {
+            sistema::volumen_paso(-5);
+        }
+    });
+}
 /// Encendido y bajar volumen a la vez guardan la pantalla. Bloqueado, no.
 fn captura() {
+    JUNTOS.fetch_add(1, Ordering::Relaxed);
     if !clave::cerrado() && ENCENDIDA.load(Ordering::Relaxed) {
         hilo("captura", || {
             if let Err(e) = crate::equipo::capturar() {
@@ -264,7 +283,7 @@ fn leer(ruta: &str) -> std::io::Result<()> {
                 captura();
             }
             (1, 115, 1 | 2) => sistema::volumen_paso(5),
-            (1, 114, 1 | 2) => sistema::volumen_paso(-5),
+            (1, 114, 1 | 2) => bajar_volumen(),
             _ => {}
         }
     }
@@ -312,6 +331,7 @@ mod pruebas {
         boton(116, 1);
         espera(900);
         assert_eq!(PULSACION.load(Ordering::Relaxed), antes);
+        assert_eq!(JUNTOS.load(Ordering::Relaxed), 1);
         boton(116, 0);
         boton(114, 0);
         let _ = fs::remove_file(ruta);

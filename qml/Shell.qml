@@ -15,7 +15,7 @@ QtObject {
         nucleo.teclado(principal, candado)
         if (!candado) { bienvenida(); return }
         cerrarPregunta()
-        Teclado.cerrar(); panel = false; esperando = null; avisoTexto = ""; banner = false; nota = null
+        Teclado.cerrar(); panel = false; esperando = null; avisoTexto = ""; banner = false; nota = null; foto = null
         if (llamada && llamada.estado === "entrante") verLlamada = true
     }
     readonly property QtObject parte8: Timer { interval: 1000; repeat: true; running: shell.candadoEspera > 0; onTriggered: shell.candadoEspera-- }
@@ -111,6 +111,10 @@ QtObject {
     readonly property QtObject parte14: Timer { id: sinFrente; interval: 200; onTriggered: if (shell.afuera && !shell.actual && !shell.esperando) shell.afuera = false }
     readonly property QtObject parte13: Timer { id: captura; interval: 450; onTriggered: nucleo.orden({ o: "capturar" }) }
     function capturar() { panel = false; captura.restart() }
+    // Lo recién capturado o grabado: { ruta, video }. Se ve unos segundos, también sobre una app.
+    property var foto: null
+    readonly property QtObject parte16: Timer { id: fotoFin; interval: 6000; onTriggered: shell.foto = null }
+    function verFoto() { const f = foto; foto = null; if (f) abrirEn(f.video ? "org.libilos.Video.desktop" : "org.libilos.Galeria.desktop", "file://" + encodeURI(f.ruta).replace(/#/g, "%23").replace(/\?/g, "%3F")) }
     property var llamada: null
     property bool verLlamada: false
     property bool banner: false
@@ -178,7 +182,8 @@ QtObject {
             case "proxima": shell.proxima = m.v; break
             case "alarma": shell.alarma = m.v && m.v.titulo !== undefined ? m.v : null; if (shell.alarma) { shell.panel = false; nucleo.orden({ o: "pantalla", v: true }) } break
             case "previa": { const o = Object.assign({}, shell.previas); o[m.id] = m.ruta; shell.previas = o; break }
-            case "captura": shell.avisar(m.ruta.endsWith(".mp4") ? "Grabación guardada en Videos." : "Captura guardada en Imágenes."); break
+            case "despeja": shell.foto = null; shell.avisoTexto = ""; break
+            case "captura": if (!shell.candado) { shell.foto = m; fotoFin.restart() } break
             case "bloqueo":
                 shell.bloqueado = m.v
                 if (m.v) { Teclado.cerrar(); shell.panel = false }
@@ -251,9 +256,9 @@ QtObject {
     }
 
     // La ventana completa se ve en la Shell, con una llamada o con el panel abierto sobre una app.
-    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || esperando !== null || alarma !== null || energia)
+    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || foto !== null || esperando !== null || alarma !== null || energia)
     // Un aviso sobre una app no la mueve ni le quita los toques.
-    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null) && !panel && !verLlamada && !esperando && !alarma && !energia
+    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null || foto !== null) && !panel && !verLlamada && !esperando && !alarma && !energia
     readonly property bool sobra: !Teclado.pedido && !!actual && Catalogo.conTeclas.includes(minimo(actual.app))
     readonly property bool enApp: !bloqueado && afuera && (!completa || soloAviso)
     readonly property QtObject parte5: Principal { id: principal; objectName: "principal"; visible: false; sh: shell }

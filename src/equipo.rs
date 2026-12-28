@@ -53,12 +53,39 @@ fn nuevo(clase: &str, defecto: &str, sub: &str, nombre: &str, ext: &str) -> Resu
     Ok(d.join(format!("{nombre} {}.{ext}", libilos_kit::jiff::Zoned::now().strftime("%Y-%m-%d %H.%M.%S"))))
 }
 pub fn capturar() -> Result<(), String> {
+    static TURNO: Mutex<()> = Mutex::new(());
+    let Ok(_t) = TURNO.try_lock() else { return Ok(()) };
+    // El aviso de la captura anterior no debe salir en esta.
+    emitir(json!({"t": "despeja"}));
+    sleep(Duration::from_millis(160));
     let f = nuevo("PICTURES", "Imágenes", "Capturas", "Captura", "png")?;
     let ok = Command::new("grim").arg(&f).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     if !ok {
+        let _ = fs::remove_file(&f);
         return Err("No se pudo guardar la captura.".into());
     }
-    emitir(json!({"t": "captura", "ruta": f}));
+    // Pudo bloquearse mientras se guardaba.
+    if crate::clave::cerrado() {
+        let _ = fs::remove_file(&f);
+        return Ok(());
+    }
+    std::thread::spawn(crate::vibra::toque);
+    guardada(f);
+    Ok(())
+}
+/// Lo último que se guardó: es lo único que el aviso puede borrar.
+static ULTIMA: Mutex<Option<PathBuf>> = Mutex::new(None);
+fn guardada(f: PathBuf) {
+    emitir(json!({"t": "captura", "ruta": f, "video": f.extension().is_some_and(|x| x == "mp4")}));
+    *ULTIMA.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
+}
+/// A la papelera, por si fue sin querer.
+pub fn borrar_captura() -> Result<(), String> {
+    let f = ULTIMA.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or("Esa captura ya no está.")?;
+    if !Command::new("gio").arg("trash").arg(&f).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+        return Err("No se pudo borrar la captura.".into());
+    }
+    crate::aviso("Se movió a la papelera.");
     Ok(())
 }
 pub fn grabar(v: bool) -> Result<(), String> {
@@ -81,7 +108,7 @@ pub fn grabar(v: bool) -> Result<(), String> {
         let _ = h.kill();
         let _ = h.wait();
         if fs::metadata(&f).is_ok_and(|m| m.len() > 1000) {
-            emitir(json!({"t": "captura", "ruta": f}));
+            guardada(f);
         } else {
             let _ = fs::remove_file(&f);
             return Err("La grabación quedó vacía.".into());

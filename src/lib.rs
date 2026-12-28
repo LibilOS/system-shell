@@ -169,6 +169,7 @@ fn ejecutar(v: Value) {
         "silencio" => sistema::silenciar(b("v")),
         "vibrar_tecla" => { std::thread::spawn(vibra::toque); Ok(()) }
         "capturar" => equipo::capturar(),
+        "captura_borrar" => equipo::borrar_captura(),
         "grabar" => equipo::grabar(b("v")),
         "previa" => equipo::previa(n("id") as u32),
         "buscar_wifi" => red::buscar(),

@@ -11,7 +11,7 @@ Window {
     readonly property bool soloAviso: sh.soloAviso
     // Sobre una app, debajo de la barra de estado.
     readonly property real alturaAviso: soloAviso ? 38 : 10
-    readonly property Item tarjeta: entrante.visible ? entrante : aviso
+    readonly property Item tarjeta: entrante.visible ? entrante : hecha.visible ? hecha : aviso
     readonly property real fondoAviso: tarjeta.y + tarjeta.height
     onFondoAvisoChanged: if (soloAviso) Qt.callLater(recortar)
     function recortar() { const k = width / 393; if (soloAviso) nucleo.zona(w, 0, tarjeta.y * k, width, (tarjeta.height + 6) * k); else nucleo.zona(w, 0, 0, 0, 0) }
@@ -79,9 +79,23 @@ Window {
         Nota {
             id: aviso; z: 4
             sh: w.sh; nota: w.sh.nota || ({}); lineas: 2
-            visible: !!w.sh.nota && !w.sh.banner && !w.sh.candado && !w.sh.panel && !w.sh.verLlamada
+            visible: !!w.sh.nota && !w.sh.foto && !w.sh.banner && !w.sh.candado && !w.sh.panel && !w.sh.verLlamada
             x: 10; y: w.alturaAviso; width: parent.width - 20; color: Tema.p.card; border.width: 2; border.color: Tema.borde
             MouseArea { anchors.fill: parent; z: -1; property real y0; onPressed: e => y0 = e.y; onReleased: e => { if (y0 - e.y > 25) w.sh.nota = null; else if (w.sh.nota) w.sh.usarNota(w.sh.nota, "default") } }
+        }
+        // Captura o grabación recién guardada. Tocar la abre; deslizar hacia arriba la quita.
+        Pieza {
+            id: hecha; z: 4
+            visible: !!w.sh.foto && !w.sh.banner && !w.sh.candado && !w.sh.panel && !w.sh.verLlamada; r: 24; x: 10; y: w.alturaAviso; width: parent.width - 20; height: 124; color: Tema.p.card; border.width: 2; border.color: Tema.borde
+            MouseArea { anchors.fill: parent; property real y0; onPressed: e => y0 = e.y; onReleased: e => { if (y0 - e.y > 25) w.sh.foto = null; else w.sh.verFoto() } }
+            Rectangle { id: mini; x: 12; y: 12; width: 50; height: 100; radius: 10; color: Tema.hojaSolida; clip: true
+                Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize.width: 150; source: w.sh.foto && !w.sh.foto.video ? "file://" + encodeURI(w.sh.foto.ruta).replace(/#/g, "%23").replace(/\?/g, "%3F") : "" }
+                Trazo { visible: !!w.sh.foto && w.sh.foto.video; anchors.centerIn: parent; width: 28; height: 28; d: Iconos.reproducir } }
+            Column { anchors { left: mini.right; leftMargin: 14; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } spacing: 12
+                Texto { width: parent.width; text: w.sh.foto && w.sh.foto.video ? "Grabación guardada" : "Captura guardada"; t: 19; font.weight: Font.Bold }
+                Row { width: parent.width; spacing: 10
+                    Boton { width: (parent.width - 10) / 2; height: 46; implicitHeight: 46; texto: "Ver"; onToque: w.sh.verFoto() }
+                    Boton { width: (parent.width - 10) / 2; height: 46; implicitHeight: 46; texto: "Borrar"; color: Tema.apagado; tinta: Tema.texto; onToque: { w.sh.foto = null; nucleo.orden({ o: "captura_borrar" }) } } } }
         }
         Energia { anchors.fill: parent; sh: w.sh; visible: w.sh.energia; z: 7 }
         TecladoVista { z: 5; visible: Teclado.abierto && !w.sh.panel && !w.sh.verLlamada; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
