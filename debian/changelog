@@ -1,3 +1,10 @@
+libilos-shell (0.6.4) trixie; urgency=medium
+
+  * Memorias USB: se montan al conectarlas con el teléfono desbloqueado, con
+    aviso para abrirlas y expulsarlas.
+
+ -- LibilOS <libilos@localhost>  Sun, 27 Dec 2026 23:10:00 -0600
+
 libilos-shell (0.6.3) trixie; urgency=medium
 
   * Al conectar una computadora, un aviso ofrece pasar archivos por el cable.

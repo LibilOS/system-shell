@@ -75,7 +75,7 @@ impl Avisos {
         cerrar(id, 3);
     }
 }
-/// Aviso de la propia Shell. Sin remitente: sus botones los atienden `nfc` y `usb`.
+/// Aviso de la propia Shell. Sin remitente: sus botones los atienden `nfc`, `usb` y `memorias`.
 pub fn propio(antes: u32, app: &str, titulo: &str, texto: &str, botones: &[(&str, &str)]) -> u32 {
     let mut a = ABIERTAS.lock().unwrap_or_else(|e| e.into_inner());
     let id = if a.get(&antes).is_some_and(|x| x.0.is_empty()) { antes } else { SIGUIENTE.fetch_add(1, Ordering::Relaxed).max(1) };
@@ -110,6 +110,7 @@ pub fn usar(id: u32, accion: &str) {
     if q.is_empty() {
         cerrar(id, 2);
         crate::usb::usar(id, accion);
+        crate::memorias::usar(id, accion);
         return crate::nfc::usar(id, accion);
     }
     if !accion.is_empty() {
