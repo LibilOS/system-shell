@@ -35,7 +35,8 @@ QtObject {
     property bool buscandoPantallas: false
     property var notas: []
     property var nota: null              // la que se muestra encima
-    onAfueraChanged: if (afuera) Teclado.cerrar()
+    // Al terminar, Ajustes se cierra antes de que llegue aquí lo guardado: por eso se espera.
+    onAfueraChanged: if (afuera) Teclado.cerrar(); else if (estreno) regreso.restart()
     readonly property QtObject parteTecla: Binding { target: Teclado; property: "cerrado"; value: shell.bloqueado || shell.candado }
     onEnAppChanged: nucleo.orden({ o: "en_app", v: enApp })
     readonly property QtObject parte9: Timer { id: notaFin; interval: 6000; onTriggered: shell.nota = null }
@@ -71,10 +72,20 @@ QtObject {
     function agregarInicio(it) { const d = JSON.parse(JSON.stringify(disposicion)); d.paginas[d.paginas.length - 1].push(it); guardarInicio(d) }
     function appPorId(id) { return apps.find(a => a.id === id) || null }
     function abrirPropia(n) { const a = apps.find(x => x.pieza === n); if (a) { afuera = false; abrir(a) } else if (n === "Transmitir") { afuera = false; ir("transmitir") } else avisar(n + " no está instalada.") }
-    // Primer encendido: una sola vez, y nunca encima del bloqueo.
-    property bool saludo: false
+    // Primer encendido: la bienvenida se queda hasta terminarla, y nunca encima del bloqueo.
+    // Si Ajustes falla tres veces se deja usar el teléfono; vuelve a salir en el siguiente encendido.
+    property int saludos: 0
+    readonly property bool estreno: leido && Tema.a.iniciado !== "si" && saludos < 4 && apps.some(x => x.id === "org.libilos.Ajustes.desktop")
+    readonly property QtObject parte15: Timer { id: regreso; interval: 2000; onTriggered: shell.bienvenida() }
+    onEsperandoChanged: if (!esperando && estreno) regreso.restart()
+    onPanelChanged: if (panel && estreno) panel = false
     property bool leido: false
-    function bienvenida() { if (saludo || !leido || Tema.a.iniciado === "si" || bloqueado || candado) return; const a = apps.find(x => x.id === "org.libilos.Ajustes.desktop"); if (a) { saludo = true; abrirEn(a.id, "bienvenida") } }
+    function bienvenida() {
+        if (!estreno || bloqueado || candado || afuera || esperando) return
+        const id = "org.libilos.Ajustes.desktop", v = ventanaDe(id)
+        if (v) { activar(v.id); return }
+        saludos++; if (saludos < 4) abrirEn(id, "bienvenida")
+    }
     onBloqueadoChanged: if (!bloqueado) bienvenida()
     function abrirEn(id, v) { const a = appPorId(id); if (!a) { avisar("Esa app no está instalada."); return } panel = false; esperando = a; abriendo.restart(); nucleo.orden({ o: "abrir_en", id: id, v: v }) }
     function abrirAtajo(it) {
@@ -115,7 +126,7 @@ QtObject {
     readonly property var actual: ventanas.find(v => v.activa) || null
 
     function ir(p) {
-        if (p === pantalla) return
+        if (p === pantalla || estreno) return
         pila = p === "inicio" ? [] : pila.concat([pantalla])
         pantalla = p; panel = false; Teclado.cerrar()
     }
@@ -128,7 +139,7 @@ QtObject {
         if (!pila.length) { pantalla = "inicio"; return }
         const p = pila[pila.length - 1]; pila = pila.slice(0, -1); pantalla = p
     }
-    function inicio() { cerrarPregunta(); afuera = false; verLlamada = false; panel = false; pila = []; pantalla = "inicio"; Teclado.cerrar() }
+    function inicio() { cerrarPregunta(); if (estreno) { verLlamada = false; Teclado.cerrar(); return } afuera = false; verLlamada = false; panel = false; pila = []; pantalla = "inicio"; Teclado.cerrar() }
     function avisar(t) { avisoTexto = t; avisoFin.restart() }
     property string avisoTexto: ""
     readonly property QtObject parte1: Timer { id: avisoFin; interval: 3200; onTriggered: shell.avisoTexto = "" }
@@ -212,7 +223,7 @@ QtObject {
                 const nueva = !shell.notas.some(igual)
                 if (!m.pasajera) shell.notas = [n].concat(shell.notas.filter(x => !igual(x))).slice(0, 30)
                 if (!m.directa && (shell.noMolestar || m.urgencia === 0 || modo === "callada")) break
-                if (!shell.candado && !shell.apagada && !shell.panel && !shell.verLlamada) { shell.nota = n; notaFin.restart() }
+                if (!shell.candado && !shell.apagada && !shell.panel && !shell.verLlamada && !shell.estreno) { shell.nota = n; notaFin.restart() }
                 if (nueva) nucleo.orden({ o: "avisar" })
                 break
             }

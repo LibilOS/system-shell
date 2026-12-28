@@ -21,6 +21,8 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=LibilOS:GNOME LANG=es_MX.UTF-8
+# El idioma elegido en Ajustes manda sobre el de arriba
+EnvironmentFile=-/etc/locale.conf
 WorkingDirectory=~
 # Dura todo el encendido: recuerda si el compositor propio falló.
 RuntimeDirectory=libilos-sesion
