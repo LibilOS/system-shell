@@ -17,6 +17,7 @@ mod red;
 mod sensores;
 mod sistema;
 mod teclado;
+mod usb;
 mod ventanas;
 mod vibra;
 
@@ -71,6 +72,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     hilo("copiado", palabras::vigilar);
     hilo("lugar", lugar::vigilar);
     hilo("nfc", nfc::vigilar);
+    hilo("usb", usb::vigilar);
 }
 
 /// La barra de tareas del modo escritorio: solo apps, ventanas y ajustes. No toca llamadas, avisos ni bloqueo.

@@ -75,7 +75,7 @@ impl Avisos {
         cerrar(id, 3);
     }
 }
-/// Aviso de la propia Shell. Sin remitente: sus botones los atiende `nfc`.
+/// Aviso de la propia Shell. Sin remitente: sus botones los atienden `nfc` y `usb`.
 pub fn propio(antes: u32, app: &str, titulo: &str, texto: &str, botones: &[(&str, &str)]) -> u32 {
     let mut a = ABIERTAS.lock().unwrap_or_else(|e| e.into_inner());
     let id = if a.get(&antes).is_some_and(|x| x.0.is_empty()) { antes } else { SIGUIENTE.fetch_add(1, Ordering::Relaxed).max(1) };
@@ -99,12 +99,17 @@ fn cerrar(id: u32, motivo: u32) {
         emitir(json!({"t": "notificacion_fin", "id": id}));
     }
 }
+/// Retira un aviso propio que ya no viene al caso.
+pub fn quitar(id: u32) {
+    cerrar(id, 3);
+}
 /// La persona tocó la notificación, uno de sus botones o la quitó.
 pub fn usar(id: u32, accion: &str) {
     let q = ABIERTAS.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned();
     let Some((q, sigue)) = q else { return };
     if q.is_empty() {
         cerrar(id, 2);
+        crate::usb::usar(id, accion);
         return crate::nfc::usar(id, accion);
     }
     if !accion.is_empty() {
