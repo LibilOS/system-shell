@@ -35,7 +35,7 @@ public:
         l->setKeyboardInteractivity(L::KeyboardInteractivityNone);
         l->setScope(QStringLiteral("libilos-") + sitio);
         L::Anchors a = L::Anchors(L::AnchorLeft) | L::AnchorRight;
-        if (sitio != QLatin1String("abajo") && sitio != QLatin1String("teclado")) a |= L::AnchorTop;
+        if (sitio != QLatin1String("abajo")) a |= L::AnchorTop;
         if (sitio != QLatin1String("arriba")) a |= L::AnchorBottom;
         l->setAnchors(a);
 #ifdef CAPA_CON_MEDIDA

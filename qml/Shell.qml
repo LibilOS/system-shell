@@ -36,12 +36,13 @@ QtObject {
     property var notas: []
     property var nota: null              // la que se muestra encima
     // Al terminar, Ajustes se cierra antes de que llegue aquí lo guardado: por eso se espera.
-    onAfueraChanged: if (afuera) Teclado.cerrar(); else if (estreno) regreso.restart()
-    readonly property QtObject parteTecla: Binding { target: Teclado; property: "cerrado"; value: shell.bloqueado || shell.candado }
+    onAfueraChanged: if (afuera) Teclado.cerrar(); else { nucleo.orden({ o: "ocultar_teclado" }); if (estreno) regreso.restart() }
+    property bool tecladoActivo: false
+    property bool tecladoVisible: false
+    readonly property bool tecladoCerrado: bloqueado || candado
+    onTecladoCerradoChanged: nucleo.orden({ o: "bloqueo_teclado", v: tecladoCerrado })
     onEnAppChanged: nucleo.orden({ o: "en_app", v: enApp })
     readonly property QtObject parte9: Timer { id: notaFin; interval: 6000; onTriggered: shell.nota = null }
-    readonly property QtObject parte10: Timer { id: tecladoFin; interval: 150; onTriggered: Teclado.soltar() }
-    readonly property QtObject parte11: Connections { target: Teclado; function onEnviar(orden) { nucleo.orden(orden) } }
     function appDe(n) { const k = minimo(n.escritorio); return apps.find(a => k && minimo(a.id) === k) || { id: "", nombre: n.app || "Sistema", pieza: "", icono: "" } }
     function quitarNota(n) { notas = notas.filter(x => x !== n); if (nota === n) nota = null; if (n.id) nucleo.orden({ o: "nota", id: n.id, accion: "" }) }
     function borrarNotas() { notas.slice().forEach(quitarNota) }
@@ -78,7 +79,7 @@ QtObject {
     readonly property bool estreno: leido && Tema.a.iniciado !== "si" && saludos < 4 && apps.some(x => x.id === "org.libilos.Ajustes.desktop")
     readonly property QtObject parte15: Timer { id: regreso; interval: 2000; onTriggered: shell.bienvenida() }
     onEsperandoChanged: if (!esperando && estreno) regreso.restart()
-    onPanelChanged: if (panel && estreno) panel = false
+    onPanelChanged: { if (panel) nucleo.orden({ o: "ocultar_teclado" }); if (panel && estreno) panel = false }
     property bool leido: false
     function bienvenida() {
         if (!estreno || bloqueado || candado || afuera || esperando) return
@@ -237,9 +238,7 @@ QtObject {
                 if (shell.nota && shell.nota.id === m.id) shell.nota = null
                 break
             case "nota_sola": if (shell.esperando) { const a = shell.esperando; shell.esperando = null; shell.abrir(a) } break
-            case "sugiere": if (m.de === Teclado.palabra) Teclado.sugeridas = m.v; break
-            case "copiados": Teclado.copiados = m.v; if (!m.v.length) Teclado.verCopiados = false; break
-            case "teclado": if (m.v) { tecladoFin.stop(); Teclado.abrirFuera(m) } else tecladoFin.restart(); break
+            case "teclado_estado": shell.tecladoActivo = !!m.activo; shell.tecladoVisible = !!m.visible; break
             case "llamada": {
                 const antes = shell.llamada
                 shell.llamada = m.v || null
@@ -259,21 +258,21 @@ QtObject {
     readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || foto !== null || esperando !== null || alarma !== null || energia)
     // Un aviso sobre una app no la mueve ni le quita los toques.
     readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null || foto !== null) && !panel && !verLlamada && !esperando && !alarma && !energia
-    readonly property bool sobra: !Teclado.pedido && !!actual && Catalogo.conTeclas.includes(minimo(actual.app))
+    readonly property bool sobra: !!actual && Catalogo.conTeclas.includes(minimo(actual.app))
+    onSobraChanged: nucleo.orden({ o: "suprimir_teclado", v: sobra })
     readonly property bool enApp: !bloqueado && afuera && (!completa || soloAviso)
     readonly property QtObject parte5: Principal { id: principal; objectName: "principal"; visible: false; sh: shell }
     readonly property QtObject parte6: BarraArriba { id: arriba; objectName: "arriba"; visible: false; sh: shell }
     readonly property QtObject parte7: BarraAbajo { id: abajo; objectName: "abajo"; visible: false; sh: shell }
-    readonly property QtObject parte12: TecladoApp { id: teclas; objectName: "teclado"; visible: false }
     Component.onCompleted: {
         nucleo.capa(principal, "todo", 0)
         nucleo.teclado(principal, candado)
         nucleo.capa(arriba, "arriba", 32)
         nucleo.capa(abajo, "abajo", 18)
-        nucleo.capa(teclas, "teclado", teclas.alto)
         principal.visible = Qt.binding(() => shell.completa)
         arriba.visible = Qt.binding(() => shell.enApp)
         abajo.visible = Qt.binding(() => shell.enApp)
-        teclas.visible = Qt.binding(() => shell.enApp && Teclado.fuera && !shell.sobra)
+        nucleo.orden({ o: "bloqueo_teclado", v: tecladoCerrado })
+        nucleo.orden({ o: "suprimir_teclado", v: sobra })
     }
 }

@@ -4,6 +4,7 @@ export LIBILOS_BASE=debian LIBILOS_BOTONES=1
 export LIBILOS_BLOQUEO=1
 cerrado="$XDG_RUNTIME_DIR/libilos-cerrado"; rm -f "$cerrado"
 systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
+systemctl --user restart --no-block libilos-keyboard.service >/dev/null 2>&1 || true
 # El compositor es el primer antecesor que no es una consola. Si desaparece, esta sesión terminó:
 # seguir abriría una segunda Shell sobre la sesión nueva.
 comp=$PPID

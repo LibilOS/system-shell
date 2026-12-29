@@ -69,7 +69,7 @@ pub fn capturar() -> Result<(), String> {
         let _ = fs::remove_file(&f);
         return Ok(());
     }
-    std::thread::spawn(crate::vibra::toque);
+    std::thread::spawn(libilos_kit::vibra::toque);
     guardada(f);
     Ok(())
 }

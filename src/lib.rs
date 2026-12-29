@@ -12,15 +12,13 @@ mod llamadas;
 mod lugar;
 mod memorias;
 mod nfc;
-mod palabras;
 mod pantalla;
 mod red;
 mod sensores;
 mod sistema;
-mod teclado;
+mod teclado_bus;
 mod usb;
 mod ventanas;
-mod vibra;
 
 use serde_json::{json, Value};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -66,11 +64,10 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     equipo::limpiar(|_| true);
     pantalla::vigilar_botones();
     hilo("avisos", avisos::vigilar);
-    hilo("teclado", teclado::vigilar);
+    hilo("teclado", teclado_bus::vigilar);
     hilo("apps", apps::vigilar);
     hilo("sensores", sensores::vigilar);
     hilo("oreja", sensores::vigilar_oreja);
-    hilo("copiado", palabras::vigilar);
     hilo("lugar", lugar::vigilar);
     hilo("nfc", nfc::vigilar);
     hilo("usb", usb::vigilar);
@@ -100,16 +97,6 @@ pub unsafe extern "C" fn libilos_orden(texto: *const c_char) {
     if escritorio::es() {
         if let Err(x) = escritorio::orden(&v) {
             aviso(&bus::explicar(&x));
-        }
-        return;
-    }
-    // Las letras van en orden y sin esperar turno.
-    if let Some(o @ ("texto" | "tecla")) = v["o"].as_str() {
-        let x = v["v"].as_str().unwrap_or_default();
-        match o {
-            _ if clave::cerrado() => {}
-            "texto" => teclado::escribir(x),
-            _ => teclado::tecla(x),
         }
         return;
     }
@@ -145,10 +132,11 @@ fn ejecutar(v: Value) {
             sensores::a_mano(n("v"));
             sistema::brillo(n("v"))
         }
-        "sugerir" => { palabras::pedir(&s("v")); Ok(()) }
-        "aprender" => { palabras::aprender(&s("v")); Ok(()) }
-        "olvidar_palabras" => { palabras::olvidar(); Ok(()) }
-        "olvidar_copiados" => { palabras::olvidar_copiados(); Ok(()) }
+        "olvidar_palabras" => teclado_bus::olvidar_palabras(),
+        "mostrar_teclado" => teclado_bus::mostrar(),
+        "ocultar_teclado" => teclado_bus::ocultar(),
+        "bloqueo_teclado" => teclado_bus::fijar_bloqueo(b("v")),
+        "suprimir_teclado" => teclado_bus::fijar_suprimido(b("v")),
         "girar" => ajustes::poner(&json!({"girar": b("v")})),
         "en_app" => {
             sensores::en_app(b("v"));
@@ -171,7 +159,7 @@ fn ejecutar(v: Value) {
         "ubicacion" => equipo::ubicacion(b("v")),
         "nfc" => nfc::poner(b("v")),
         "silencio" => sistema::silenciar(b("v")),
-        "vibrar_tecla" => { std::thread::spawn(vibra::toque); Ok(()) }
+        "vibrar_tecla" => { std::thread::spawn(libilos_kit::vibra::toque); Ok(()) }
         "capturar" => equipo::capturar(),
         "captura_borrar" => equipo::borrar_captura(),
         "grabar" => equipo::grabar(b("v")),

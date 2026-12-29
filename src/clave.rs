@@ -28,7 +28,7 @@ fn fijar(v: bool) {
 }
 /// Lo único que se puede pedir sin desbloquear.
 pub fn permitida(o: &str) -> bool {
-    ["desbloquear", "bloquear", "pantalla", "contestar", "colgar", "tono", "microfono", "altavoz", "volumen", "emergencia", "avisar", "alarma", "musica", "linterna", "brillo", "vibrar_tecla", "reservar", "apagar", "reiniciar"].contains(&o)
+    ["desbloquear", "bloquear", "pantalla", "contestar", "colgar", "tono", "microfono", "altavoz", "volumen", "emergencia", "avisar", "alarma", "musica", "linterna", "brillo", "vibrar_tecla", "bloqueo_teclado", "ocultar_teclado", "reservar", "apagar", "reiniciar"].contains(&o)
 }
 
 fn pedir(v: Value) -> Result<Value, String> {
