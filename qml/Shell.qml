@@ -166,11 +166,15 @@ QtObject {
     readonly property QtObject parte1: Timer { id: avisoFin; interval: 3200; onTriggered: shell.avisoTexto = "" }
 
     function minimo(id) { return (id || "").replace(/\.desktop$/, "").toLowerCase() }
-    function ventanaDe(id) { return ventanas.find(v => minimo(v.app) === minimo(id)) }
+    function ventanaDe(a) {
+        const id = minimo(typeof a === "string" ? a : a && a.id)
+        const cl = minimo(typeof a === "string" ? "" : a && a.clase)
+        return ventanas.find(v => { const x = minimo(v.app); return x === id || (cl && x === cl) })
+    }
     function abrir(a) {
         Teclado.cerrar()
         if (a.propia) { ir(a.propia); return }
-        const v = ventanaDe(a.id)
+        const v = ventanaDe(a)
         if (v) { activar(v.id); return }
         esperando = a; abriendo.restart()
         nucleo.orden({ o: "abrir", id: a.id })
