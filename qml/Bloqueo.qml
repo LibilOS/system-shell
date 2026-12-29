@@ -9,13 +9,17 @@ Rectangle {
     property string error: ""
     property bool emergencia: false
     property bool pide: false
+    property real progClave: pide && !emergencia ? 1 : 0
+    Behavior on progClave { NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
+    property real progEm: emergencia ? 1 : 0
+    Behavior on progEm { NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
     readonly property bool pin: sh.candadoTipo === "pin"
     readonly property bool lista: sh.candadoTipo !== ""
     readonly property string modo: Tema.a.avisos
     color: Tema.fondo
     function vaciar() { teclas.limpiar(); clave.valor = ""; clave.ver = false; error = ""; probando = false; emergencia = false; pide = false; if (Teclado.campo === clave) Teclado.cerrar() }
     function pedir() { pide = true; vuelve.restart() }
-    onVisibleChanged: { vaciar(); if (!visible) return; tira.y = 0 }
+    onVisibleChanged: { vaciar(); if (!visible) return; tira.y = 0; claveVista.arrY = 0 }
     function probar(v) { if (probando || sh.candadoEspera > 0 || !v) return; probando = true; error = ""; nucleo.orden({ o: "desbloquear", clave: v }) }
     Connections { target: nucleo; function onEvento(m) { if (m.t !== "clave") return; p.probando = false; teclas.limpiar(); clave.valor = ""; vuelve.restart(); if (!m.ok) p.error = m.error === "No coincide." ? (p.pin ? "PIN incorrecto." : "Contraseña incorrecta.") : m.error } }
     Connections { target: p.sh; function onApagadaChanged() { p.vaciar(); p.sh.trasAbrir = null } }
@@ -28,12 +32,17 @@ Rectangle {
         : error ? error + (sh.candadoFallos > 0 && quedan > 0 ? (quedan === 1 ? " Queda 1 intento antes de una espera." : " Quedan " + quedan + " intentos antes de una espera.") : "")
         : pin ? "Escribe tu PIN" : "Escribe tu contraseña"
     Fondo { anchors.fill: parent }
-    MouseArea { anchors.fill: parent; property real ya; onPressed: e => ya = e.y; onPositionChanged: e => { if (!p.pide) tira.y = Math.min(0, (e.y - ya) / 2) }
-        onReleased: e => { if (!p.pide && ya - e.y > 70) p.pedir(); else if (p.pide && e.y - ya > 90) p.vaciar(); tira.y = 0 } onCanceled: tira.y = 0 }
+    MouseArea { id: arrBloq; anchors.fill: parent; property real ya
+        onPressed: e => ya = e.y
+        onPositionChanged: e => { if (!p.pide) tira.y = Math.min(0, (e.y - ya) * 0.7); else claveVista.arrY = Math.max(0, (e.y - ya) * 0.7) }
+        onReleased: e => { if (!p.pide && ya - e.y > 70) p.pedir(); else if (p.pide && e.y - ya > 90) p.vaciar(); tira.y = 0; claveVista.arrY = 0 }
+        onCanceled: { tira.y = 0; claveVista.arrY = 0 } }
     Estado { id: e; sh: p.sh; width: parent.width; tinta: Tema.sobreFondo; toca: false }
     // Portada
-    Item { id: tira; visible: !p.pide && !p.emergencia; width: parent.width; height: parent.height; opacity: 1 - Math.min(0.6, -y / 200)
-        Behavior on y { NumberAnimation { duration: Tema.corto } }
+    Item { id: tira; visible: !p.emergencia && p.progClave < 0.999; width: parent.width; height: parent.height
+        opacity: (1 - p.progClave) * (1 - Math.min(0.6, -y / 220))
+        scale: 1 - 0.04 * p.progClave
+        Behavior on y { enabled: !arrBloq.pressed; NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
         Column { id: reloj; anchors { top: parent.top; topMargin: 66 } x: 24; width: parent.width - 48
             readonly property bool izq: Tema.a.reloj === "lateral"
             readonly property int al: izq ? Text.AlignLeft : Text.AlignHCenter
@@ -64,7 +73,11 @@ Rectangle {
             Texto { anchors.centerIn: parent; width: parent.width - 150; horizontalAlignment: Text.AlignHCenter; text: "Desliza hacia arriba para desbloquear"; t: 15; font.weight: Font.DemiBold; color: Tema.sobreFondo; MouseArea { anchors.fill: parent; anchors.margins: -10; property real ya; onPressed: e => ya = e.y; onReleased: e => { if (ya - e.y > 40 || Math.abs(ya - e.y) < 10) p.pedir() } } } }
     }
     // Clave
-    Item { visible: p.pide && !p.emergencia; anchors.fill: parent
+    Item { id: claveVista; visible: !p.emergencia && p.progClave > 0.001; width: parent.width; height: parent.height
+        property real arrY: 0
+        Behavior on arrY { enabled: !arrBloq.pressed; NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
+        y: (1 - p.progClave) * 32 + arrY
+        opacity: p.progClave * (1 - Math.min(0.55, arrY / 260))
         Column { id: rc; anchors { top: parent.top; topMargin: 54 } x: 24; width: parent.width - 48
             Texto { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Fecha.hora(p.sh.hora); font.pixelSize: 54; font.weight: Font.Bold; color: Tema.sobreFondo } }
         Texto { id: msj; anchors { top: p.pin ? undefined : rc.bottom; topMargin: 26; bottom: p.pin ? teclas.top : undefined; bottomMargin: 22 } x: 28; width: parent.width - 56; horizontalAlignment: Text.AlignHCenter; t: 18; font.weight: Font.DemiBold; color: Tema.sobreFondo; text: p.mensaje; Accessible.role: Accessible.StaticText; Accessible.name: text }
@@ -75,7 +88,7 @@ Rectangle {
         Row { id: pie; anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter } height: 52; spacing: 8
             Repeater { model: [["Volver", () => p.vaciar()], ["Emergencia", () => { Teclado.cerrar(); p.emergencia = true }]]
                 Item { required property var modelData; property string nombre: modelData[0]; width: tm.width + 48; height: 52; Texto { id: tm; anchors.centerIn: parent; text: modelData[0]; font.weight: Font.DemiBold; color: Tema.sobreFondo; wrapMode: Text.NoWrap } Accessible.role: Accessible.Button; Accessible.name: tm.text; MouseArea { anchors.fill: parent; onClicked: modelData[1]() } } } } }
-    Rectangle { visible: p.emergencia; anchors.fill: parent; color: Tema.fondo
+    Rectangle { visible: p.emergencia || p.progEm > 0.001; opacity: p.progEm; anchors.fill: parent; color: Tema.fondo
         MouseArea { anchors.fill: parent }
         Estado { sh: p.sh; width: parent.width; tinta: Tema.sobreFondo; toca: false }
         Column { anchors.verticalCenter: parent.verticalCenter; x: 24; width: parent.width - 48; spacing: 16

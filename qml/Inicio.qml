@@ -92,7 +92,10 @@ Item {
         return { zona: g.zona, n: g.n, i: g.i + (k >= 0.5 && g.it ? 1 : 0), x: k >= 0.5 ? g.x + g.w - 2 : g.x - 2, y: g.y, w: 4, h: g.h - 10 }
     }
 
-    Estado { id: e; visible: !p.editando; sh: p.sh; tinta: Tema.sobreFondo; width: parent.width; onToque: p.sh.panel = true }
+    Estado { id: e; visible: !p.editando && (!p.sh || (p.sh.appsProgreso <= 0.001 && p.sh.recientesProgreso <= 0.001)); sh: p.sh; tinta: Tema.sobreFondo; width: parent.width; onToque: p.sh.panel = true
+        onArrastrar: dy => p.sh.arrastrarPanel(dy / (p.height * 0.55))
+        onSoltarArrastre: dy => p.sh.soltarPanel(dy > 55 || p.sh.panelProgreso > 0.25)
+        onCancelarArrastre: p.sh.soltarPanel(false) }
     Item {
         id: marco; x: 0; y: 0; width: parent.width; height: p.yM; clip: false
         Item {
@@ -116,7 +119,9 @@ Item {
     function nombreDe(it) { return it.k === "app" ? (sh.appPorId(it.id) || {}).nombre || "" : it.n || (Catalogo.widget(sh, it.w) || {}).nombre || "" }
     // Puntos de página; con una sola, una flecha hacia todas las apps.
     Item { y: p.yM - 26; width: parent.width; height: 26
-        Row { visible: p.hojas.length > 1; anchors.centerIn: parent; spacing: 8; Repeater { model: p.hojas.length; Rectangle { required property int index; width: index === p.pag ? 20 : 7; height: 7; radius: 4; color: Tema.sobreFondo; opacity: index === p.pag ? 1 : 0.55 } } }
+        Row { visible: p.hojas.length > 1; anchors.centerIn: parent; spacing: 8; Repeater { model: p.hojas.length; Rectangle { required property int index; width: index === p.pag ? 20 : 7; height: 7; radius: 4; color: Tema.sobreFondo; opacity: index === p.pag ? 1 : 0.55
+            Behavior on width { NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Tema.corto } } } } }
         Trazo { visible: p.hojas.length < 2; anchors.centerIn: parent; width: 24; height: 24; d: "M6 14.5l6-6 6 6"; grueso: 2.2; color: Tema.sobreFondo } }
     Pieza { id: m; y: p.yM; anchors.horizontalCenter: parent.horizontalCenter; r: 34; width: parent.width - 24; height: 90; color: Tema.muelle
         Row { y: 14; width: parent.width; Repeater { model: p.muelle; Item { required property var modelData; width: m.width / Math.max(1, p.muelle.length); height: 66; opacity: p.toma && p.toma.zona === "muelle" && p.toma.i === modelData.i ? 0.25 : p.pulsada === 900000 + modelData.i ? 0.65 : 1; CeldaInicio { anchors.fill: parent; sh: p.sh; it: modelData.it; nombre: false }
@@ -135,12 +140,16 @@ Item {
             if (modo === "menu") { if (Math.hypot(dx, dy) > 16 && g) { p.sh.cerrarPregunta(); levantar() } return }
             if (modo === "" && Math.hypot(dx, dy) > 12) { quieto.stop(); p.pulsada = -1; if (p.editando && g) levantar(); else modo = Math.abs(dx) > Math.abs(dy) ? "lado" : "alto" }
             if (modo === "lado") tira.arrastre = (p.pag === 0 && dx > 0) || (p.pag === p.hojas.length - 1 && dx < 0) ? dx / 3 : dx
+            else if (modo === "alto" && !p.editando) {
+                if (dy < 0) { if (p.sh.panelArrastre) p.sh.soltarPanel(false); p.sh.arrastrarApps(-dy / (p.height * 0.55)) }
+                else if (dy > 0) { if (p.sh.appsArrastre) p.sh.soltarApps(false); p.sh.arrastrarPanel(dy / (p.height * 0.55)) }
+            }
         }
         onReleased: {
             quieto.stop(); borde.stop(); p.pulsada = -1; const dx = xu - xa, dy = yu - ya
             if (modo === "mueve") p.soltar()
             else if (modo === "lado") { tira.arrastre = 0; if (dx < -50 && p.pag < p.hojas.length - 1) p.pag++; else if (dx > 50 && p.pag > 0) p.pag-- }
-            else if (modo === "alto") { if (!p.editando) { if (dy < -60) p.sh.ir("apps"); else if (dy > 60) p.sh.panel = true } }
+            else if (modo === "alto") { if (!p.editando) { if (p.sh.appsArrastre) p.sh.soltarApps(-dy > 55 || p.sh.appsProgreso > 0.22); else if (p.sh.panelArrastre) p.sh.soltarPanel(dy > 55 || p.sh.panelProgreso > 0.22); else if (dy < -60) p.sh.ir("apps"); else if (dy > 60) p.sh.panel = true } }
             else if (modo === "") {
                 if (p.editando) { if (!g) p.editando = false; else { const izq = g.it.k === "widget" ? g.x : g.x + (g.w - 62) / 2; if (xa < izq + 26 && ya < g.y + 26) p.quitar(g); else p.menu(g) } }
                 else if (!g) { if (ya > p.yM - 30 && ya < p.yM && p.hojas.length < 2) p.sh.ir("apps") }
@@ -149,7 +158,7 @@ Item {
             }
             modo = ""
         }
-        onCanceled: { quieto.stop(); borde.stop(); modo = ""; p.toma = null; p.meta = null; p.pulsada = -1; tira.arrastre = 0 }
+        onCanceled: { quieto.stop(); borde.stop(); modo = ""; p.toma = null; p.meta = null; p.pulsada = -1; tira.arrastre = 0; if (p.sh.appsArrastre) p.sh.soltarApps(false); if (p.sh.panelArrastre) p.sh.soltarPanel(false) }
         Timer { id: quieto; interval: 450; onTriggered: { p.pulsada = -1; if (p.editando) { if (ges.g) ges.levantar(); return } ges.modo = "menu"; if (ges.g) p.menu(ges.g); else { p.editando = true; ges.modo = "nada" } } }
         // Llevar algo al borde pasa de página; más allá de la última crea una nueva.
         Timer { id: borde; interval: 650; repeat: true; onTriggered: { if (ges.xu < 22) { if (p.pag) p.pag-- } else if (p.pag < p.hojas.length - 1) p.pag++; else if (p.hojas[p.pag].v.length > 1 || p.hojas[p.pag].n !== p.toma.n) { p.sh.paginaNueva(); p.pag = p.hojas.length - 1 } p.meta = p.destino(ges.xu, ges.yu) } }
@@ -163,21 +172,26 @@ Item {
             Boton { required property var modelData; required property int index; width: (parent.width - 16) / 3; implicitHeight: 48; height: 48; texto: modelData[0]; color: index === 2 ? Tema.sol : Tema.p.card; tinta: index === 2 ? Tema.tinta : Tema.texto; onToque: modelData[1]() } } }
     Pildora { id: b; visible: !carpeta.visible; anchors { bottom: parent.bottom; left: parent.left; right: parent.right } sh: p.sh; tinta: Tema.sobreFondo; onInicio: { if (p.editando) p.editando = false; else if (p.pag) p.pag = 0; else p.sh.ir("apps") } onRecientes: p.sh.ir("recientes") }
     // Carpeta abierta
-    Item { id: carpeta; anchors.fill: parent; visible: false
+    Item { id: carpeta; anchors.fill: parent
+        property bool abierta: false
+        property real prog: abierta ? 1 : 0
+        Behavior on prog { NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
+        visible: abierta || prog > 0.001
         property var it: ({ n: "", v: [] })
-        function abrir(x) { it = x; visible = true }
+        function abrir(x) { it = x; abierta = true }
         // Al ocultarse se vacía la lista y desaparece la celda tocada: la app se recibe antes.
-        function usar(a) { visible = false; p.sh.abrir(a) }
+        function usar(a) { abierta = false; p.sh.abrir(a) }
         readonly property var lista: visible ? it.v.map(id => p.sh.appPorId(id)).filter(a => a) : []
-        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 } MouseArea { anchors.fill: parent; onClicked: carpeta.visible = false }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 * carpeta.prog } MouseArea { anchors.fill: parent; onClicked: carpeta.abierta = false }
         Pieza { anchors.centerIn: parent; width: parent.width - 40; r: 34; color: Tema.hojaSolida; height: Math.min(parent.height - 160, tn.height + gc2.contentHeight + 56)
+            scale: 0.90 + 0.10 * carpeta.prog; opacity: carpeta.prog
             MouseArea { anchors.fill: parent }
             Texto { id: tn; x: 22; y: 18; width: parent.width - 44; text: carpeta.it.n; t: 22; font.weight: Font.Bold }
             GridView { id: gc2; clip: true; anchors { fill: parent; topMargin: tn.height + 34; leftMargin: 10; rightMargin: 10; bottomMargin: 12 } boundsBehavior: Flickable.StopAtBounds; cellWidth: Math.floor(width / (p.cols - 1)); cellHeight: p.alto + 6; model: carpeta.lista
                 delegate: CeldaApp { required property var modelData; app: modelData; width: gc2.cellWidth; onToque: carpeta.usar(modelData); onLarga: p.sh.menuApp(modelData, [{ n: "Sacar de la carpeta", i: Iconos.deshacer, f: () => p.sacar(carpeta.it, modelData.id) }]) } } }
         onVisibleChanged: if (!visible) it = { n: "", v: [] } }
     function sacar(it, id) {
-        const d = copia(), igual = x => x.k === "carpeta" && x.n === it.n && x.v.join() === it.v.join(); carpeta.visible = false
+        const d = copia(), igual = x => x.k === "carpeta" && x.n === it.n && x.v.join() === it.v.join(); carpeta.abierta = false
         for (const l of [d.muelle].concat(d.paginas)) { const i = l.findIndex(igual); if (i < 0) continue; l[i].v = l[i].v.filter(x => x !== id); (l === d.muelle ? d.paginas[0] : l).push({ k: "app", id: id }); break }
         guardar(d)
     }

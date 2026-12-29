@@ -1,3 +1,15 @@
+libilos-shell (0.6.8) trixie; urgency=medium
+
+  * Transiciones de Apps recientes: entrada/salida con zoom coordinado con Inicio, profundidad y escala al enfocar en el carrusel horizontal, reacomodo animado al cerrar tarjetas, arrastre lateral 1:1 en vista apilada y salida interactiva siguiendo el dedo desde la píldora inferior.
+
+ -- LibilOS <libilos@localhost>  Mon, 28 Dec 2026 23:51:00 -0600
+
+libilos-shell (0.6.7) trixie; urgency=medium
+
+  * Transiciones e interfaz interactiva: el panel de notificaciones y el cajón de Todas las apps siguen el dedo 1:1 al abrir y cerrar, con animaciones suaves en bloqueo, diálogos, carpetas, avisos flotantes, teclado y recientes.
+
+ -- LibilOS <libilos@localhost>  Mon, 28 Dec 2026 23:35:00 -0600
+
 libilos-shell (0.6.6) trixie; urgency=medium
 
   * Separación del teclado virtual hacia libilos-keyboard (D-Bus org.libilos.Teclado); la Shell conserva solo el teclado mínimo embebido para bloqueo y diálogos.

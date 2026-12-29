@@ -21,17 +21,50 @@ Window {
         id: raiz
         width: 393; height: w.height * 393 / Math.max(1, w.width)
         scale: w.width / 393; transformOrigin: Item.TopLeft
-        Fondo { anchors.fill: parent; visible: !w.sh.candado && (!w.sh.afuera || w.sh.verLlamada || w.sh.panel) }
+        Fondo { anchors.fill: parent; visible: !w.sh.candado && (!w.sh.afuera || w.sh.verLlamada) }
         // Los avisos sobre una app no deben tapar los toques: la ventana solo aparece con contenido propio.
         Item {
+            id: contenido
             anchors.fill: parent
             visible: !w.sh.candado && !w.sh.verLlamada && !w.sh.afuera
-            Loader {
-                id: vista
+            scale: 1 - 0.04 * w.sh.panelProgreso
+            Inicio {
+                id: vistaInicio
                 anchors.fill: parent
-                source: ({ inicio: "Inicio.qml", apps: "Apps.qml", recientes: "Recientes.qml", transmitir: "Transmitir.qml" })[w.sh.pantalla] || "Inicio.qml"
+                sh: w.sh
+                visible: w.sh.pantalla === "inicio" || w.sh.pantalla === "apps" || (w.sh.pantalla === "recientes" && w.sh.recientesProgreso < 0.999)
+                scale: 1 - 0.045 * w.sh.appsProgreso - 0.08 * w.sh.recientesProgreso
+                opacity: (1 - 0.35 * w.sh.appsProgreso) * (1 - w.sh.recientesProgreso)
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: "#000000"
+                opacity: 0.35 * w.sh.appsProgreso
+                visible: (w.sh.pantalla === "inicio" || w.sh.pantalla === "apps") && (w.sh.appsProgreso > 0.001 || w.sh.appsArrastre)
+            }
+            Apps {
+                id: vistaApps
+                anchors.fill: parent
+                sh: w.sh
+                visible: (w.sh.pantalla === "inicio" || w.sh.pantalla === "apps") && (w.sh.appsProgreso > 0.001 || w.sh.appsArrastre)
+            }
+            Recientes {
+                id: vistaRecientes
+                anchors.fill: parent
+                sh: w.sh
+                visible: w.sh.pantalla === "recientes" || w.sh.recientesProgreso > 0.001 || w.sh.recientesArrastre
+            }
+            Loader {
+                id: vistaSec
+                anchors.fill: parent
+                active: w.sh.pantalla === "transmitir"
+                source: w.sh.pantalla === "transmitir" ? "Transmitir.qml" : ""
                 onLoaded: { item.sh = Qt.binding(() => w.sh); entra.restart() }
-                NumberAnimation { id: entra; target: vista; property: "opacity"; from: 0; to: 1; duration: Tema.corto }
+                ParallelAnimation {
+                    id: entra
+                    NumberAnimation { target: vistaSec; property: "opacity"; from: 0; to: 1; duration: Tema.corto; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: vistaSec; property: "scale"; from: 0.96; to: 1; duration: Tema.medio; easing.type: Easing.OutCubic }
+                }
             }
             // Deslizar desde los bordes: atrás.
             Repeater {
@@ -46,7 +79,18 @@ Window {
                 }
             }
         }
-        Panel { anchors.fill: parent; sh: w.sh; visible: w.sh.panel && !w.sh.candado && !w.sh.verLlamada }
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: 0.45 * w.sh.panelProgreso
+            visible: w.sh.panelActivo && !w.sh.candado && !w.sh.verLlamada
+        }
+        Panel {
+            width: parent.width; height: parent.height
+            y: -height * (1 - w.sh.panelProgreso)
+            sh: w.sh
+            visible: w.sh.panelActivo && !w.sh.candado && !w.sh.verLlamada
+        }
         Bloqueo { anchors.fill: parent; sh: w.sh; visible: w.sh.candado && !w.sh.verLlamada }
         Llamada { anchors.fill: parent; sh: w.sh; visible: w.sh.verLlamada && !!w.sh.llamada }
         Alarma { anchors.fill: parent; sh: w.sh; visible: !!w.sh.alarma && !w.sh.verLlamada; z: 3 }
@@ -78,16 +122,35 @@ Window {
         }
         Nota {
             id: aviso; z: 4
+            property real desp: 0
+            Behavior on desp { enabled: !avisoArea.pressed; NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
+            NumberAnimation { id: avisoEntra; target: aviso; property: "desp"; from: -28; to: 0; duration: Tema.corto; easing.type: Easing.OutCubic }
             sh: w.sh; nota: w.sh.nota || ({}); lineas: 2
-            visible: !!w.sh.nota && !w.sh.foto && !w.sh.banner && !w.sh.candado && !w.sh.panel && !w.sh.verLlamada
-            x: 10; y: w.alturaAviso; width: parent.width - 20; color: Tema.p.card; border.width: 2; border.color: Tema.borde
-            MouseArea { anchors.fill: parent; z: -1; property real y0; onPressed: e => y0 = e.y; onReleased: e => { if (y0 - e.y > 25) w.sh.nota = null; else if (w.sh.nota) w.sh.usarNota(w.sh.nota, "default") } }
+            visible: !!w.sh.nota && !w.sh.foto && !w.sh.banner && !w.sh.candado && !w.sh.panelActivo && !w.sh.verLlamada
+            onVisibleChanged: if (visible) avisoEntra.restart(); else desp = 0
+            x: 10; y: w.alturaAviso + desp; width: parent.width - 20; color: Tema.p.card; border.width: 2; border.color: Tema.borde
+            opacity: Math.max(0, 1 + desp / Math.max(80, height))
+            MouseArea { id: avisoArea; anchors.fill: parent; z: -1; property real y0; property bool arr: false
+                onPressed: e => { y0 = mapToItem(raiz, 0, e.y).y; arr = false }
+                onPositionChanged: e => { const dy = mapToItem(raiz, 0, e.y).y - y0; if (dy < -6) { arr = true; aviso.desp = Math.min(0, dy) } }
+                onReleased: e => { const dy = mapToItem(raiz, 0, e.y).y - y0; if (aviso.desp < -35 || -dy > 35) { w.sh.nota = null; aviso.desp = 0 } else if (!arr && w.sh.nota) { aviso.desp = 0; w.sh.usarNota(w.sh.nota, "default") } else aviso.desp = 0 }
+                onCanceled: aviso.desp = 0 }
         }
         // Captura o grabación recién guardada. Tocar la abre; deslizar hacia arriba la quita.
         Pieza {
             id: hecha; z: 4
-            visible: !!w.sh.foto && !w.sh.banner && !w.sh.candado && !w.sh.panel && !w.sh.verLlamada; r: 24; x: 10; y: w.alturaAviso; width: parent.width - 20; height: 124; color: Tema.p.card; border.width: 2; border.color: Tema.borde
-            MouseArea { anchors.fill: parent; property real y0; onPressed: e => y0 = e.y; onReleased: e => { if (y0 - e.y > 25) w.sh.foto = null; else w.sh.verFoto() } }
+            property real desp: 0
+            Behavior on desp { enabled: !hechaArea.pressed; NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
+            NumberAnimation { id: hechaEntra; target: hecha; property: "desp"; from: -28; to: 0; duration: Tema.corto; easing.type: Easing.OutCubic }
+            visible: !!w.sh.foto && !w.sh.banner && !w.sh.candado && !w.sh.panelActivo && !w.sh.verLlamada; r: 24
+            onVisibleChanged: if (visible) hechaEntra.restart(); else desp = 0
+            x: 10; y: w.alturaAviso + desp; width: parent.width - 20; height: 124; color: Tema.p.card; border.width: 2; border.color: Tema.borde
+            opacity: Math.max(0, 1 + desp / 124)
+            MouseArea { id: hechaArea; anchors.fill: parent; property real y0; property bool arr: false
+                onPressed: e => { y0 = mapToItem(raiz, 0, e.y).y; arr = false }
+                onPositionChanged: e => { const dy = mapToItem(raiz, 0, e.y).y - y0; if (dy < -6) { arr = true; hecha.desp = Math.min(0, dy) } }
+                onReleased: e => { const dy = mapToItem(raiz, 0, e.y).y - y0; if (hecha.desp < -35 || -dy > 35) { w.sh.foto = null; hecha.desp = 0 } else if (!arr) { hecha.desp = 0; w.sh.verFoto() } else hecha.desp = 0 }
+                onCanceled: hecha.desp = 0 }
             Rectangle { id: mini; x: 12; y: 12; width: 50; height: 100; radius: 10; color: Tema.hojaSolida; clip: true
                 Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize.width: 150; source: w.sh.foto && !w.sh.foto.video ? "file://" + encodeURI(w.sh.foto.ruta).replace(/#/g, "%23").replace(/\?/g, "%3F") : "" }
                 Trazo { visible: !!w.sh.foto && w.sh.foto.video; anchors.centerIn: parent; width: 28; height: 28; d: Iconos.reproducir } }
@@ -97,11 +160,24 @@ Window {
                     Boton { width: (parent.width - 10) / 2; height: 46; implicitHeight: 46; texto: "Ver"; onToque: w.sh.verFoto() }
                     Boton { width: (parent.width - 10) / 2; height: 46; implicitHeight: 46; texto: "Borrar"; color: Tema.apagado; tinta: Tema.texto; onToque: { w.sh.foto = null; nucleo.orden({ o: "captura_borrar" }) } } } }
         }
-        Energia { anchors.fill: parent; sh: w.sh; visible: w.sh.energia; z: 7 }
-        TecladoVista { z: 5; visible: Teclado.abierto && !w.sh.panel && !w.sh.verLlamada; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
+        Energia { anchors.fill: parent; sh: w.sh; abierto: w.sh.energia; z: 7 }
+        TecladoVista {
+            id: tecVista; z: 5
+            readonly property bool mostrado: Teclado.abierto && !w.sh.panelActivo && !w.sh.verLlamada
+            property real prog: mostrado ? 1 : 0
+            Behavior on prog { NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
+            visible: prog > 0.001
+            width: parent.width; y: parent.height - height * prog
+        }
         Pieza {
-            z: 6; visible: w.sh.avisoTexto; r: 24; color: w.sh.candado ? Tema.teclaPin : Tema.encendido; x: 24; width: parent.width - 48; height: av.height + 32
-            y: w.sh.candado ? (w.sh.candadoTipo === "pin" ? 236 : 404) : parent.height - height - (Teclado.abierto ? Teclado.alto + 18 : 64)
+            id: toast; z: 6
+            property real prog: w.sh.avisoTexto ? 1 : 0
+            Behavior on prog { NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
+            visible: prog > 0.001
+            opacity: prog
+            scale: 0.94 + 0.06 * prog
+            r: 24; color: w.sh.candado ? Tema.teclaPin : Tema.encendido; x: 24; width: parent.width - 48; height: av.height + 32
+            y: (w.sh.candado ? (w.sh.candadoTipo === "pin" ? 236 : 404) : parent.height - height - (Teclado.abierto ? Teclado.alto + 18 : 64)) + (1 - prog) * 14
             Texto { id: av; x: 20; y: 16; width: parent.width - 40; horizontalAlignment: Text.AlignHCenter; text: w.sh.avisoTexto; font.weight: Font.DemiBold; color: w.sh.candado ? "#FFFFFF" : Tema.sobreEncendido; maximumLineCount: 4; elide: Text.ElideRight }
         }
     }

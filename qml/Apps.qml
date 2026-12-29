@@ -11,20 +11,37 @@ Item {
     readonly property var ajustes: q.length > 1 ? secciones.filter(s => Catalogo.llano(s[1] + " " + s[2]).includes(q)).slice(0, 4) : []
     readonly property bool lista: Tema.a.lista === "lista"
     readonly property bool mezcla: q.length > 1
-    Estado { id: e; sh: p.sh; tinta: Tema.sobreFondo; width: parent.width; onToque: p.sh.panel = true }
+    onVisibleChanged: if (!visible) { busca.valor = ""; g.contentY = 0; lv.contentY = 0 }
+    Estado { id: e; sh: p.sh; tinta: Tema.sobreFondo; width: parent.width; onToque: p.sh.panel = true
+        onArrastrar: dy => p.sh.arrastrarPanel(dy / (p.height * 0.55))
+        onSoltarArrastre: dy => p.sh.soltarPanel(dy > 55 || p.sh.panelProgreso > 0.25)
+        onCancelarArrastre: p.sh.soltarPanel(false) }
     function menu(a) { const ya = JSON.stringify(sh.disposicion).includes('"' + a.id + '"'); sh.menuApp(a, ya ? [] : [{ n: "Agregar al inicio", i: Iconos.mas, f: () => { sh.agregarInicio({ k: "app", id: a.id }); sh.avisar(a.nombre + " está en el inicio.") } }]) }
     Rectangle {
-        anchors { top: e.bottom; topMargin: 8; left: parent.left; right: parent.right; bottom: parent.bottom } color: Tema.hoja; topLeftRadius: 36; topRightRadius: 36
-        Texto { id: t; x: 24; y: 22; text: p.mezcla ? "Buscar" : "Todas las apps"; t: 28; font.weight: Font.Bold; MouseArea { width: p.width; height: 60; x: -24; y: -20; property real y0; onPressed: ev => y0 = ev.y; onReleased: ev => { if (ev.y - y0 > 50) p.sh.inicio() } } }
+        readonly property real yAbierto: e.height + 8
+        x: 0; width: parent.width; height: parent.height - yAbierto
+        y: yAbierto + height * (1 - (p.sh ? p.sh.appsProgreso : 1))
+        color: Tema.hoja; topLeftRadius: 36; topRightRadius: 36
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 8; width: 42; height: 4; radius: 2; color: Tema.suave; opacity: 0.45 }
+        Texto { id: t; x: 24; y: 22; text: p.mezcla ? "Buscar" : "Todas las apps"; t: 28; font.weight: Font.Bold
+            MouseArea { width: p.width; height: 68; x: -24; y: -22; property real y0; property bool movio: false
+                onPressed: ev => { y0 = mapToItem(p, 0, ev.y).y; movio = false }
+                onPositionChanged: ev => { const dy = mapToItem(p, 0, ev.y).y - y0; if (dy > 8 || movio) { movio = true; p.sh.arrastrarApps(1 - Math.max(0, dy) / (p.height * 0.55)) } }
+                onReleased: ev => { const dy = mapToItem(p, 0, ev.y).y - y0; if (movio) p.sh.soltarApps(!(dy > 55 || p.sh.appsProgreso < 0.78)); else if (dy > 50) p.sh.inicio(); movio = false }
+                onCanceled: { if (movio) p.sh.soltarApps(true); movio = false } } }
         GridView {
             id: g; visible: !p.lista && !p.mezcla; clip: true
             anchors { top: t.bottom; topMargin: 16; left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; bottom: busca.top; bottomMargin: 8 }
             cellWidth: Math.floor(width / Tema.columnas); cellHeight: Tema.a.nombres === "si" ? 84 + Tema.f(14) * 2.3 : 90
-            model: p.halladas; boundsBehavior: Flickable.DragOverBounds; onDragEnded: if (verticalOvershoot < -60) p.sh.inicio()
+            model: p.halladas; boundsBehavior: Flickable.DragOverBounds
+            onVerticalOvershootChanged: if (dragging && (verticalOvershoot < 0 || p.sh.appsArrastre)) p.sh.arrastrarApps(1 + Math.min(0, verticalOvershoot) / (p.height * 0.45))
+            onDragEnded: { if (p.sh.appsArrastre) p.sh.soltarApps(verticalOvershoot >= -55 && p.sh.appsProgreso > 0.72); else if (verticalOvershoot < -60) p.sh.inicio() }
             delegate: CeldaApp { required property var modelData; app: modelData; width: g.cellWidth; onToque: p.sh.abrir(modelData); onLarga: p.menu(modelData) }
         }
         ListView {
-            visible: p.lista && !p.mezcla; clip: true; anchors.fill: g; model: p.halladas; boundsBehavior: Flickable.StopAtBounds
+            id: lv; visible: p.lista && !p.mezcla; clip: true; anchors.fill: g; model: p.halladas; boundsBehavior: Flickable.DragOverBounds
+            onVerticalOvershootChanged: if (dragging && (verticalOvershoot < 0 || p.sh.appsArrastre)) p.sh.arrastrarApps(1 + Math.min(0, verticalOvershoot) / (p.height * 0.45))
+            onDragEnded: { if (p.sh.appsArrastre) p.sh.soltarApps(verticalOvershoot >= -55 && p.sh.appsProgreso > 0.72); else if (verticalOvershoot < -60) p.sh.inicio() }
             delegate: Item { required property var modelData; required property int index; width: ListView.view.width; height: 62
                 readonly property string l: Catalogo.llano(modelData.nombre)[0].toUpperCase()
                 Texto { x: 12; anchors.verticalCenter: parent.verticalCenter; visible: index === 0 || Catalogo.llano(p.halladas[index - 1].nombre)[0].toUpperCase() !== parent.l; text: parent.l; t: 24; font.weight: Font.Bold; color: Tema.suave }

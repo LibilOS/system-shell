@@ -4,13 +4,18 @@ import "."
 Item {
     id: d
     property var o: ({})
-    visible: false
-    function abrir(x) { o = x; campo.valor = x.campo ? x.campo.valor || "" : ""; visible = true; fl.contentY = 0; if (x.campo) Teclado.abrir(campo) }
-    function cerrar() { visible = false; if (Teclado.campo === campo) Teclado.cerrar() }
+    property bool abierto: false
+    property real prog: abierto ? 1 : 0
+    Behavior on prog { NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
+    visible: abierto || prog > 0.001
+    function abrir(x) { o = x; campo.valor = x.campo ? x.campo.valor || "" : ""; abierto = true; fl.contentY = 0; if (x.campo) Teclado.abrir(campo) }
+    function cerrar() { abierto = false; if (Teclado.campo === campo) Teclado.cerrar() }
     function hacer(f, v) { cerrar(); if (f) f(v) }
-    Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 }
+    Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 * d.prog }
     MouseArea { anchors.fill: parent; onClicked: d.cerrar() }
-    Pieza { r: 32; color: Tema.hojaSolida; width: parent.width - 24; x: 12; height: Math.min(parent.height - 80 - (Teclado.abierto ? Teclado.alto : 0), cc.height + 40); y: parent.height - height - (Teclado.abierto ? Teclado.alto + 12 : 20)
+    Pieza { r: 32; color: Tema.hojaSolida; width: parent.width - 24; x: 12; height: Math.min(parent.height - 80 - (Teclado.abierto ? Teclado.alto : 0), cc.height + 40)
+        y: (parent.height - height - (Teclado.abierto ? Teclado.alto + 12 : 20)) + (1 - d.prog) * (height + 40)
+        opacity: Math.min(1, d.prog * 1.4)
         MouseArea { anchors.fill: parent }
         Flickable { id: fl; anchors { fill: parent; margins: 20 } contentHeight: cc.height; clip: true; boundsBehavior: Flickable.StopAtBounds
             Column { id: cc; width: parent.width; spacing: 14

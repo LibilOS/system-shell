@@ -8,6 +8,9 @@ Item {
     property bool chica: false
     property bool toca: true
     signal toque()
+    signal arrastrar(real dy)
+    signal soltarArrastre(real dy)
+    signal cancelarArrastre()
     height: chica ? 32 : 48
     readonly property var bat: sh && sh.estado.bateria || ({ nivel: -1 })
     Accessible.name: "Abrir centro de control"
@@ -33,7 +36,14 @@ Item {
         }
         Texto { visible: e.bat.nivel >= 0; anchors.verticalCenter: parent.verticalCenter; text: e.bat.nivel + " %"; font.pixelSize: e.chica ? 13 : 14; font.weight: Font.DemiBold; color: e.tinta; wrapMode: Text.NoWrap }
     }
-    MouseArea { visible: e.toca; anchors.fill: parent; property real y0; onPressed: m => y0 = m.y; onReleased: m => { if (m.y - y0 > -20) e.toque() } }
+    MouseArea {
+        visible: e.toca; anchors.fill: parent
+        property real y0; property bool movio: false
+        onPressed: m => { y0 = m.y; movio = false }
+        onPositionChanged: m => { const dy = m.y - y0; if (dy > 10 || movio) { movio = true; e.arrastrar(dy) } }
+        onReleased: m => { const dy = m.y - y0; if (movio) e.soltarArrastre(dy); else if (dy > -20) e.toque(); movio = false }
+        onCanceled: { if (movio) e.cancelarArrastre(); movio = false }
+    }
     // Grabando la pantalla: un toque la termina.
     Rectangle { visible: !!e.sh.estado.grabando && !cll.visible; anchors.centerIn: parent; width: gr.width + 24; height: e.chica ? 26 : 32; radius: height / 2; color: Tema.parar; Texto { id: gr; anchors.centerIn: parent; text: "Detener"; font.pixelSize: 15; font.weight: Font.Bold; color: "#FFFFFF"; wrapMode: Text.NoWrap } MouseArea { anchors.fill: parent; onClicked: nucleo.orden({ o: "grabar", v: false }) } }
     // Llamada en curso fuera de su pantalla.

@@ -15,7 +15,7 @@ QtObject {
         nucleo.teclado(principal, candado)
         if (!candado) { bienvenida(); return }
         cerrarPregunta()
-        Teclado.cerrar(); panel = false; esperando = null; avisoTexto = ""; banner = false; nota = null; foto = null
+        Teclado.cerrar(); panel = false; panelArrastre = false; panelProgreso = 0; appsArrastre = false; appsProgreso = 0; recientesArrastre = false; recientesProgreso = 0; esperando = null; avisoTexto = ""; banner = false; nota = null; foto = null
         if (llamada && llamada.estado === "entrante") verLlamada = true
     }
     readonly property QtObject parte8: Timer { interval: 1000; repeat: true; running: shell.candadoEspera > 0; onTriggered: shell.candadoEspera-- }
@@ -24,8 +24,24 @@ QtObject {
     property bool apagada: false         // pantalla apagada con el botón
     property bool afuera: false          // hay una app del sistema delante
     property string pantalla: "inicio"
+    onPantallaChanged: { appsArrastre = false; appsProgreso = pantalla === "apps" ? 1 : 0; recientesArrastre = false; recientesProgreso = pantalla === "recientes" ? 1 : 0 }
     property var pila: []
     property bool panel: false
+    property bool panelArrastre: false
+    property real panelProgreso: 0
+    Behavior on panelProgreso { enabled: !shell.panelArrastre; NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
+    property bool appsArrastre: false
+    property real appsProgreso: 0
+    Behavior on appsProgreso { enabled: !shell.appsArrastre; NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
+    property bool recientesArrastre: false
+    property real recientesProgreso: 0
+    Behavior on recientesProgreso { enabled: !shell.recientesArrastre; NumberAnimation { duration: Tema.medio; easing.type: Easing.OutCubic } }
+    function arrastrarPanel(p) { if (estreno || candado || verLlamada) return; panelArrastre = true; panelProgreso = Math.max(0, Math.min(1, p)) }
+    function soltarPanel(abrir) { panelArrastre = false; if (panel !== abrir) panel = abrir; else panelProgreso = panel ? 1 : 0 }
+    function arrastrarApps(p) { if (estreno || candado || verLlamada) return; appsArrastre = true; appsProgreso = Math.max(0, Math.min(1, p)) }
+    function soltarApps(abrir) { appsArrastre = false; if (abrir) { if (pantalla !== "apps") ir("apps"); else appsProgreso = 1 } else { if (pantalla === "apps") inicio(); else appsProgreso = 0 } }
+    function arrastrarRecientes(p) { if (estreno || candado || verLlamada) return; recientesArrastre = true; recientesProgreso = Math.max(0, Math.min(1, p)) }
+    function soltarRecientes(abrir) { recientesArrastre = false; if (abrir) { if (pantalla !== "recientes") ir("recientes"); else recientesProgreso = 1 } else { if (pantalla === "recientes") inicio(); else recientesProgreso = 0 } }
     property var estado: ({})
     property var red: estado.red || ({})
     property var modem: red.modem || ({})
@@ -79,7 +95,7 @@ QtObject {
     readonly property bool estreno: leido && Tema.a.iniciado !== "si" && saludos < 4 && apps.some(x => x.id === "org.libilos.Ajustes.desktop")
     readonly property QtObject parte15: Timer { id: regreso; interval: 2000; onTriggered: shell.bienvenida() }
     onEsperandoChanged: if (!esperando && estreno) regreso.restart()
-    onPanelChanged: { if (panel) nucleo.orden({ o: "ocultar_teclado" }); if (panel && estreno) panel = false }
+    onPanelChanged: { if (panel) nucleo.orden({ o: "ocultar_teclado" }); if (panel && estreno) { panel = false; return } panelArrastre = false; panelProgreso = panel ? 1 : 0 }
     property bool leido: false
     function bienvenida() {
         if (!estreno || bloqueado || candado || afuera || esperando) return
@@ -187,7 +203,7 @@ QtObject {
             case "captura": if (!shell.candado) { shell.foto = m; fotoFin.restart() } break
             case "bloqueo":
                 shell.bloqueado = m.v
-                if (m.v) { Teclado.cerrar(); shell.panel = false }
+                if (m.v) { Teclado.cerrar(); shell.panel = false; shell.panelArrastre = false; shell.panelProgreso = 0 }
                 break
             case "candado":
                 shell.candadoTipo = m.tipo; shell.candadoFallos = m.fallos || 0; shell.candadoEspera = m.espera || 0; shell.candado = m.v
@@ -255,9 +271,10 @@ QtObject {
     }
 
     // La ventana completa se ve en la Shell, con una llamada o con el panel abierto sobre una app.
-    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panel || verLlamada || banner || nota !== null || foto !== null || esperando !== null || alarma !== null || energia)
+    readonly property bool panelActivo: panel || panelProgreso > 0.001 || panelArrastre
+    readonly property bool completa: !bloqueado && (!afuera || candado || apagada || panelActivo || verLlamada || banner || nota !== null || foto !== null || esperando !== null || alarma !== null || energia)
     // Un aviso sobre una app no la mueve ni le quita los toques.
-    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null || foto !== null) && !panel && !verLlamada && !esperando && !alarma && !energia
+    readonly property bool soloAviso: afuera && !candado && !apagada && (banner || nota !== null || foto !== null) && !panelActivo && !verLlamada && !esperando && !alarma && !energia
     readonly property bool sobra: !!actual && Catalogo.conTeclas.includes(minimo(actual.app))
     onSobraChanged: nucleo.orden({ o: "suprimir_teclado", v: sobra })
     readonly property bool enApp: !bloqueado && afuera && (!completa || soloAviso)

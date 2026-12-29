@@ -7,6 +7,9 @@ Rectangle {
     property bool edita: false
     property int toma: -1; property int caeria: -1; property real gx; property real gy
     color: Tema.hojaSolida
+    bottomLeftRadius: Math.round(36 * (1 - (sh ? sh.panelProgreso : 1)))
+    bottomRightRadius: bottomLeftRadius
+    clip: sh ? sh.panelProgreso < 0.999 : false
     onVisibleChanged: if (!visible) { edita = false; toma = -1; fl.contentY = 0 }
     // Cambio inmediato en pantalla; el estado real lo confirma o lo corrige.
     property var previo: ({})
@@ -21,6 +24,7 @@ Rectangle {
         readonly property var d: Mandos.de(k, p.sh, p.on) || ({ n: "", s: "", i: "" })
         property string nombre: d.n
         r: 26; height: p.altoM; color: d.v && !p.edita ? Tema.encendido : Tema.apagado
+        Behavior on color { ColorAnimation { duration: Tema.corto } }
         readonly property color tinta: d.v && !p.edita ? Tema.sobreEncendido : Tema.texto
         Accessible.role: Accessible.Button; Accessible.name: d.n + ": " + d.s
         Trazo { id: ic; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; d: c.d.i; color: c.tinta }
@@ -31,7 +35,8 @@ Rectangle {
     readonly property real altoM: Math.max(74, Tema.f(17) * 1.3 + Tema.f(14) * 1.3 + 22)
     Estado { id: e; sh: p.sh; width: parent.width; onToque: p.sh.panel = false }
     Flickable { id: fl; anchors { top: e.bottom; bottom: b.top; left: parent.left; right: parent.right } clip: true; contentHeight: cu.height + 20; boundsBehavior: Flickable.DragOverBounds; interactive: p.toma < 0
-        onDragEnded: if (verticalOvershoot > 40) p.sh.panel = false
+        onVerticalOvershootChanged: if (dragging && (verticalOvershoot > 0 || p.sh.panelArrastre)) p.sh.arrastrarPanel(1 - Math.max(0, verticalOvershoot) / (p.height * 0.45))
+        onDragEnded: { if (p.sh.panelArrastre) p.sh.soltarPanel(verticalOvershoot <= 45 && p.sh.panelProgreso > 0.72); else if (verticalOvershoot > 40) p.sh.panel = false }
         Column { id: cu; x: 16; y: 8; width: parent.width - 32; spacing: 10
             Item { visible: p.edita; width: parent.width; height: visible ? Math.max(te.height, 52) + 4 : 0; Boton { id: lt; anchors.right: parent.right; width: 110; height: 52; implicitHeight: 52; texto: "Listo"; onToque: p.edita = false }
                 Texto { id: te; anchors { left: parent.left; leftMargin: 8; right: lt.left; rightMargin: 12; verticalCenter: parent.verticalCenter } t: 16; color: Tema.suave; text: "Mantén y arrastra para ordenar. Toca para quitar." } }
@@ -63,11 +68,16 @@ Rectangle {
             Texto { visible: !p.edita && !p.sh.notas.length; x: 8; text: "No tienes notificaciones."; t: 18; color: Tema.suave }
             Repeater { model: p.edita ? [] : p.sh.notas
                 Nota { id: nd; required property var modelData; sh: p.sh; nota: modelData; width: cu.width; opacity: 1 - Math.min(0.8, Math.abs(x) / width)
+                    Behavior on x { enabled: !na.drag.active; NumberAnimation { duration: Tema.corto; easing.type: Easing.OutCubic } }
                     // Tocar abre; deslizar a un lado la quita.
-                    MouseArea { anchors.fill: parent; z: -1; drag { target: nd; axis: Drag.XAxis; threshold: 12 }
+                    MouseArea { id: na; anchors.fill: parent; z: -1; drag { target: nd; axis: Drag.XAxis; threshold: 12 }
                         onClicked: { p.sh.panel = false; p.sh.usarNota(nd.modelData, "default") }
                         onPressAndHold: { const a = p.sh.appDe(nd.modelData); if (a.id) p.sh.preguntar({ titulo: "Avisos de " + a.nombre, opciones: [{ n: "Permitir", i: Tema.trazo("Notificaciones"), si: p.sh.modoAvisos(a.id) === "si", f: () => p.sh.ponerAvisos(a.id, "si") }, { n: "Sin sonido", d: "Llegan al panel, pero no se muestran encima", i: Tema.trazo("nm"), si: p.sh.modoAvisos(a.id) === "callada", f: () => p.sh.ponerAvisos(a.id, "callada") }, { n: "No permitir", i: Iconos.cerrar, si: p.sh.modoAvisos(a.id) === "no", f: () => p.sh.ponerAvisos(a.id, "no") }] }) }
                         onReleased: if (Math.abs(nd.x) > nd.width * 0.35) p.sh.quitarNota(nd.modelData); else nd.x = 0
                         onCanceled: nd.x = 0 } } } } }
-    Pildora { id: b; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } sh: p.sh; onInicio: p.sh.panel = false; onRecientes: { p.sh.afuera = false; p.sh.panel = false; p.sh.ir("recientes") } }
+    Pildora { id: b; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } sh: p.sh; arrastreArriba: true
+        onArrastrar: dy => p.sh.arrastrarPanel(1 - Math.max(0, dy) / (p.height * 0.55))
+        onSoltarArrastre: dy => p.sh.soltarPanel(!(dy > 60 || p.sh.panelProgreso < 0.75))
+        onCancelarArrastre: p.sh.soltarPanel(true)
+        onInicio: p.sh.panel = false; onRecientes: { p.sh.afuera = false; p.sh.panel = false; p.sh.ir("recientes") } }
 }
