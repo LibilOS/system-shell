@@ -4,8 +4,8 @@ use serde_json::json;
 use std::fs::{self, File};
 use std::io::Write;
 use std::os::fd::AsFd;
-use std::sync::Mutex;
-use std::time::Instant;
+use std::sync::{atomic::{AtomicU64, Ordering}, Mutex};
+use std::time::{Duration, Instant};
 use wayland_client::globals::{registry_queue_init, GlobalListContents};
 use wayland_client::protocol::{wl_keyboard::KeymapFormat, wl_registry::WlRegistry, wl_seat::{self, WlSeat}};
 use wayland_client::{delegate_noop, Connection, Dispatch, QueueHandle, WEnum};
@@ -29,6 +29,8 @@ struct Mando {
     desde: Instant,
 }
 static MANDO: Mutex<Option<Mando>> = Mutex::new(None);
+/// Evita parpadeos al cerrar el teclado cuando una app (p. ej. Android) reacomoda su ventana al abrirlo.
+static GENERACION: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 struct E {
@@ -75,7 +77,18 @@ impl Dispatch<ZwpInputMethodV2, ()> for E {
                 }
                 if std::mem::take(&mut s.pedido) {
                     let c = clase(s.pista, s.uso);
-                    crate::emitir(json!({"t": "teclado", "v": s.activo, "clase": c, "mayus": c == "texto" && s.pista & 4 != 0 && s.vacio}));
+                    let mayus = c == "texto" && s.pista & 4 != 0 && s.vacio;
+                    let g = GENERACION.fetch_add(1, Ordering::SeqCst) + 1;
+                    if s.activo {
+                        crate::emitir(json!({"t": "teclado", "v": true, "clase": c, "mayus": mayus}));
+                    } else {
+                        crate::hilo("teclado-cerrar", move || {
+                            std::thread::sleep(Duration::from_millis(350));
+                            if GENERACION.load(Ordering::SeqCst) == g {
+                                crate::emitir(json!({"t": "teclado", "v": false, "clase": c, "mayus": false}));
+                            }
+                        });
+                    }
                 }
             }
             metodo::Event::Unavailable => eprintln!("libilos: ya hay otro teclado en pantalla"),

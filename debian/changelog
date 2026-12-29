@@ -1,3 +1,9 @@
+libilos-shell (0.6.5) trixie; urgency=medium
+
+  * Teclado en pantalla: retardo breve (350 ms) al ocultar para evitar parpadeos en apps que redimensionan su vista (como Android).
+
+ -- LibilOS <libilos@localhost>  Mon, 28 Dec 2026 19:20:00 -0600
+
 libilos-shell (0.6.4) trixie; urgency=medium
 
   * Memorias USB: se montan al conectarlas con el teléfono desbloqueado, con
