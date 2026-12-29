@@ -55,7 +55,7 @@ QtObject {
     onAfueraChanged: if (afuera) Teclado.cerrar(); else { nucleo.orden({ o: "ocultar_teclado" }); if (estreno) regreso.restart() }
     property bool tecladoActivo: false
     property bool tecladoVisible: false
-    readonly property bool tecladoCerrado: bloqueado || candado
+    readonly property bool tecladoCerrado: !enApp
     onTecladoCerradoChanged: nucleo.orden({ o: "bloqueo_teclado", v: tecladoCerrado })
     onEnAppChanged: nucleo.orden({ o: "en_app", v: enApp })
     readonly property QtObject parte9: Timer { id: notaFin; interval: 6000; onTriggered: shell.nota = null }
