@@ -9,6 +9,8 @@ use std::time::Duration;
 
 /// Cerrado hasta que el servicio diga lo contrario.
 static CERRADO: AtomicBool = AtomicBool::new(true);
+/// Los datos siguen cerrados desde que se encendió el teléfono.
+static SIN_DATOS: AtomicBool = AtomicBool::new(false);
 static TIPO: Mutex<String> = Mutex::new(String::new());
 
 /// En Debian el bloqueo es de LibilOS; en el banco de pruebas es el del sistema.
@@ -35,13 +37,14 @@ fn pedir(v: Value) -> Result<Value, String> {
     let f = || -> std::io::Result<Value> {
         let ruta = std::env::var("LIBILOS_CLAVE_ZOCALO").unwrap_or("/run/libilos-clave/zocalo".into());
         let mut s = UnixStream::connect(ruta)?;
-        s.set_read_timeout(Some(Duration::from_secs(8)))?;
+        s.set_read_timeout(Some(Duration::from_secs(25)))?;
         s.write_all(format!("{v}\n").as_bytes())?;
         let mut t = String::new();
         BufReader::new(s).read_line(&mut t)?;
         Ok(serde_json::from_str(&t)?)
     };
     let r = f().map_err(|_| "No se pudo comprobar el bloqueo.".to_string())?;
+    SIN_DATOS.store(r["cifrado"] == "cerrado", Ordering::SeqCst);
     *TIPO.lock().unwrap_or_else(|e| e.into_inner()) = r["tipo"].as_str().unwrap_or_default().into();
     Ok(r)
 }
@@ -49,14 +52,16 @@ fn tipo() -> String {
     TIPO.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 fn publicar(r: &Value) {
-    emitir(json!({"t": "candado", "v": CERRADO.load(Ordering::SeqCst), "tipo": tipo(), "fallos": r["fallos"], "espera": r["espera"]}));
+    emitir(json!({"t": "candado", "v": CERRADO.load(Ordering::SeqCst), "tipo": tipo(), "fallos": r["fallos"], "espera": r["espera"], "sinDatos": SIN_DATOS.load(Ordering::SeqCst)}));
 }
 
 /// Al abrir la interfaz: si hay clave, empieza bloqueada. Si el servicio no contesta, también.
 pub fn iniciar() {
     loop {
         if let Ok(r) = pedir(json!({"o": "estado"})) {
-            fijar(!tipo().is_empty());
+            // Si la clave acaba de abrir los datos, esta sesión es la que sigue: no se pide dos veces.
+            let entra = !tipo().is_empty() && pedir(json!({"o": "entrar"})).is_ok_and(|e| e["ok"] == true);
+            fijar(!tipo().is_empty() && !entra);
             publicar(&r);
             return;
         }
@@ -78,8 +83,19 @@ pub fn cerrar() -> bool {
     true
 }
 pub fn desbloquear(clave: &str) -> Result<(), String> {
+    let cerrados = SIN_DATOS.load(Ordering::SeqCst);
+    // Abrir los datos reinicia la sesión, y con ella el sonido: a media llamada no.
+    if cerrados && crate::llamadas::en_curso() {
+        emitir(json!({"t": "clave", "ok": false, "error": "Termina la llamada para desbloquear."}));
+        return Ok(());
+    }
     let r = pedir(json!({"o": "probar", "clave": clave}));
     if let Ok(r) = &r {
+        if r["ok"] == true && cerrados {
+            // Sigue bloqueado mientras se abren: enseguida empieza una sesión nueva con todo.
+            emitir(json!({"t": "clave", "ok": true, "abriendo": true}));
+            return Ok(());
+        }
         if r["ok"] == true {
             fijar(false);
         }

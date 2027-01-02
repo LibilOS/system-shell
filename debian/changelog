@@ -1,3 +1,11 @@
+libilos-shell (0.6.12) trixie; urgency=medium
+
+  * Con los datos cifrados, el PIN o la contraseña también los abre: la clave no queda guardada en ningún sitio.
+  * Después de abrirlos empieza la sesión sin pedir la clave otra vez.
+  * Las llamadas recibidas antes de abrirlos se anotan al abrirlos.
+
+ -- LibilOS <libilos@localhost>  Fri, 01 Jan 2027 21:40:00 -0600
+
 libilos-shell (0.6.11) trixie; urgency=medium
 
   * La sesión abre la interfaz nueva (libilos-shell-v2) si está instalada; si se cae dos veces, sigue esta hasta reiniciar.

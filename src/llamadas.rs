@@ -42,11 +42,31 @@ fn modem(c: &Connection) -> Result<String, String> {
     bus::objetos(c, MM, "/org/freedesktop/ModemManager1")?.iter().find(|(_, i)| i.contains_key(VOZ)).map(|(p, _)| p.to_string()).ok_or("El módem no está listo para llamar.".into())
 }
 
+/// Lo que llega antes de abrir los datos cifrados espera en memoria: nunca se escribe en el sistema.
+const ESPERA: &str = "/run/libilos-sesion/llamadas.json";
 fn registro() -> std::path::PathBuf {
+    if std::path::Path::new("/run/libilos-cifrado/cerrado").exists() {
+        return ESPERA.into();
+    }
     ajustes::carpeta("XDG_DATA_HOME", ".local/share").join("llamadas.json")
 }
+fn leer_lista(r: &std::path::Path) -> Vec<Json> {
+    std::fs::read_to_string(r).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
 fn leer_registro() -> Vec<Json> {
-    std::fs::read_to_string(registro()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    leer_lista(&registro())
+}
+/// Con los datos ya abiertos, pasa a su sitio lo que esperaba. Lo más nuevo va primero.
+fn recoger(espera: &std::path::Path, en: &std::path::Path) {
+    let mut l = leer_lista(espera);
+    if l.is_empty() || espera == en {
+        return;
+    }
+    l.extend(leer_lista(en));
+    l.truncate(100);
+    if ajustes::escribir(en, &Json::Array(l).to_string()).is_ok() {
+        let _ = std::fs::remove_file(espera);
+    }
 }
 fn publicar_registro() {
     emitir(json!({"t": "registro", "v": leer_registro()}));
@@ -67,6 +87,7 @@ pub fn borrar_registro() -> Result<(), String> {
 }
 
 pub fn vigilar() {
+    recoger(std::path::Path::new(ESPERA), &registro());
     publicar_registro();
     loop {
         let r = mirar();
@@ -207,4 +228,23 @@ pub fn volumen(v: u32) -> Result<(), String> {
 }
 pub fn leer_volumen() -> Option<i64> {
     servicio::<u32>("LeerVolumen", &()).ok().map(i64::from)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    #[test]
+    fn lo_que_espera_llega_una_vez() {
+        let d = std::env::temp_dir().join(format!("llamadas-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("espera.json"), d.join("fijo.json"));
+        std::fs::write(&a, r#"[{"numero":"2"}]"#).unwrap();
+        std::fs::write(&b, r#"[{"numero":"1"}]"#).unwrap();
+        recoger(&a, &a);
+        recoger(&a, &b);
+        recoger(&a, &b);
+        assert_eq!(leer_lista(&b), vec![json!({"numero": "2"}), json!({"numero": "1"})]);
+        assert!(!a.exists());
+        std::fs::remove_dir_all(d).unwrap();
+    }
 }

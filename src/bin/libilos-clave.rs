@@ -63,22 +63,60 @@ fn castigo(fallos: u64) -> Duration {
     })
 }
 
+/// Pregunta al servicio de los datos cifrados. Sin él, el teléfono no cifra y la clave se guarda aquí.
+fn cifrado(por: &Path, v: &Value) -> Option<Value> {
+    let mut s = UnixStream::connect(por).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(20))).ok()?;
+    s.write_all(format!("{v}\n").as_bytes()).ok()?;
+    let mut t = String::new();
+    BufReader::new(s).read_line(&mut t).ok()?;
+    serde_json::from_str(&t).ok()
+}
+
+/// La línea de arranque dice si esta instalación guarda los datos cifrados aparte.
+fn espera_cifrado() -> bool {
+    fs::read_to_string("/proc/cmdline").is_ok_and(|t| t.split_whitespace().any(|x| x.starts_with("libilos.datos=")))
+}
+
 struct Caja {
     ruta: PathBuf,
+    /// Con los datos cifrados la clave es la que los abre: aquí solo queda el contador, nunca un resumen en disco.
+    cifra: bool,
+    por: PathBuf,
+    /// Los datos siguen cerrados desde que se encendió.
+    cerrado: bool,
+    /// Se acaban de abrir con la clave: la sesión que empieza ahora no la pide otra vez.
+    entra: Option<Instant>,
     tipo: String,
     hash: String,
     fallos: u64,
     hasta: Option<Instant>,
 }
 impl Caja {
-    fn abrir(ruta: PathBuf) -> Result<Caja, String> {
-        let mut c = Caja { ruta, tipo: String::new(), hash: String::new(), fallos: 0, hasta: None };
+    fn abrir(ruta: PathBuf, por: PathBuf) -> Result<Caja, String> {
+        let mut c = Caja { ruta, cifra: false, por, cerrado: false, entra: None, tipo: String::new(), hash: String::new(), fallos: 0, hasta: None };
+        if let Some(r) = cifrado(&c.por, &json!({"o": "estado"})) {
+            c.cifra = true;
+            c.cerrado = r["estado"] == "cerrado";
+            c.tipo = r["tipo"].as_str().unwrap_or_default().into();
+            if c.tipo.is_empty() && r["estado"] != "abierto" {
+                return Err(format!("los datos no se abren: {}", r["motivo"].as_str().unwrap_or_default()));
+            }
+        } else if c.por.parent().is_some() && espera_cifrado() {
+            // Sin ese servicio no se sabe si hay clave: seguir abriría un teléfono vacío y sin bloqueo.
+            return Err("el servicio de los datos cifrados no contesta".into());
+        }
         match fs::read_to_string(&c.ruta) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             // Un archivo dañado no debe abrir el teléfono: el servicio no arranca y la pantalla sigue bloqueada.
             Err(e) => return Err(e.to_string()),
             Ok(t) => {
                 let v: Value = serde_json::from_str(&t).map_err(|e| e.to_string())?;
+                if c.cifra {
+                    c.fallos = v["fallos"].as_u64().ok_or("falta el contador")?;
+                    c.esperar();
+                    return Ok(c);
+                }
                 c.tipo = v["tipo"].as_str().unwrap_or_default().into();
                 c.hash = v["hash"].as_str().unwrap_or_default().into();
                 c.fallos = v["fallos"].as_u64().ok_or("falta el contador")?;
@@ -101,13 +139,28 @@ impl Caja {
     fn guardar(&self) -> io::Result<()> {
         let tmp = self.ruta.with_extension("tmp");
         let mut a = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-        a.write_all(json!({"tipo": self.tipo, "hash": self.hash, "fallos": self.fallos}).to_string().as_bytes())?;
+        a.write_all(if self.cifra { json!({"fallos": self.fallos}) } else { json!({"tipo": self.tipo, "hash": self.hash, "fallos": self.fallos}) }.to_string().as_bytes())?;
         a.sync_all()?;
         fs::rename(&tmp, &self.ruta)?;
         fs::File::open(self.ruta.parent().unwrap_or(Path::new("/")))?.sync_all()
     }
     fn estado(&self, ok: bool, error: &str) -> Value {
-        json!({"ok": ok, "error": error, "tipo": self.tipo, "fallos": self.fallos, "espera": self.espera()})
+        json!({"ok": ok, "error": error, "tipo": self.tipo, "fallos": self.fallos, "espera": self.espera(), "cifrado": if !self.cifra { "no" } else if self.cerrado { "cerrado" } else { "abierto" }})
+    }
+    /// Abre los datos la primera vez; después compara con el resumen que queda solo en memoria.
+    fn coincide(&mut self, clave: &str) -> Result<bool, String> {
+        if !self.hash.is_empty() {
+            return Ok(cifrar(clave, Some(&self.hash)).is_some_and(|h| iguales(&h, &self.hash)));
+        }
+        let r = cifrado(&self.por, &json!({"o": "abrir", "clave": clave})).ok_or("No se pudo comprobar.")?;
+        if r["ok"] != true {
+            return if r["error"] == "No coincide." { Ok(false) } else { Err("No se pudieron abrir tus datos.".into()) };
+        }
+        self.hash = cifrar(clave, None).unwrap_or_default();
+        if std::mem::take(&mut self.cerrado) {
+            self.entra = Some(Instant::now());
+        }
+        Ok(true)
     }
     fn probar(&mut self, clave: &str) -> Result<(), String> {
         if self.tipo.is_empty() {
@@ -119,11 +172,20 @@ impl Caja {
         // El intento se anota antes de comprobarlo: cortar la energía no regala intentos.
         self.fallos += 1;
         self.guardar().map_err(|_| "No se pudo comprobar.")?;
-        if cifrar(clave, Some(&self.hash)).is_some_and(|h| iguales(&h, &self.hash)) {
-            self.fallos = 0;
-            self.hasta = None;
-            let _ = self.guardar();
-            return Ok(());
+        match self.coincide(clave) {
+            Ok(true) => {
+                self.fallos = 0;
+                self.hasta = None;
+                let _ = self.guardar();
+                return Ok(());
+            }
+            Ok(false) => {}
+            // No se llegó a comprobar: no cuenta como intento.
+            Err(e) => {
+                self.fallos -= 1;
+                let _ = self.guardar();
+                return Err(e);
+            }
         }
         self.esperar();
         Err("No coincide.".into())
@@ -132,8 +194,20 @@ impl Caja {
         let s = |k: &str| v[k].as_str().unwrap_or_default();
         let r = match s("o") {
             "estado" => Ok(()),
+            "entrar" => match self.entra.take() {
+                Some(t) if t.elapsed() < Duration::from_secs(60) => Ok(()),
+                _ => Err("Hace falta la clave.".into()),
+            },
+            "poner" | "quitar" if self.cerrado => Err("Primero desbloquea el teléfono.".into()),
+            "olvidar" if self.cifra => Err("Tus datos están cifrados con esa clave: sin ella no se pueden abrir.".into()),
             "probar" => self.probar(s("clave")),
             "poner" => revisar(s("tipo"), s("nueva")).map_err(String::from).and_then(|_| self.probar(s("actual"))).and_then(|_| {
+                if self.cifra {
+                    let r = cifrado(&self.por, &json!({"o": "poner", "tipo": s("tipo"), "nueva": s("nueva"), "actual": s("actual")})).unwrap_or_default();
+                    if r["ok"] != true {
+                        return Err("No se pudo guardar.".to_string());
+                    }
+                }
                 let hash = cifrar(s("nueva"), None).ok_or("No se pudo guardar.")?;
                 let antes = (std::mem::replace(&mut self.tipo, s("tipo").into()), std::mem::replace(&mut self.hash, hash));
                 self.fallos = 0;
@@ -142,7 +216,10 @@ impl Caja {
                     "No se pudo guardar.".to_string()
                 })
             }),
-            "quitar" => self.probar(s("actual")).and_then(|_| self.borrar()),
+            "quitar" => self.probar(s("actual")).and_then(|_| {
+                let sin = self.tipo.is_empty() || !self.cifra;
+                if sin || cifrado(&self.por, &json!({"o": "quitar", "actual": s("actual")})).is_some_and(|r| r["ok"] == true) { self.borrar() } else { Err("No se pudo quitar.".into()) }
+            }),
             "olvidar" if admin => self.borrar(),
             _ => Err("Orden desconocida.".into()),
         };
@@ -177,12 +254,12 @@ fn main() {
             Ok(t)
         });
         let ok = r.is_ok_and(|t| serde_json::from_str::<Value>(&t).is_ok_and(|v| v["ok"] == true));
-        println!("{}", if ok { "Bloqueo quitado. Reinicia para entrar." } else { "No se pudo. Ejecútalo con sudo." });
+        println!("{}", if ok { "Bloqueo quitado. Reinicia para entrar." } else { "No se pudo. Ejecútalo con sudo. Con los datos cifrados no es posible." });
         std::process::exit(!ok as i32);
     }
     let usuario: u32 = env::var("LIBILOS_USUARIO").ok().and_then(|x| x.parse().ok()).unwrap_or(10000);
     let carpeta = env::var("STATE_DIRECTORY").unwrap_or("/var/lib/libilos-clave".into());
-    let mut caja = match Caja::abrir(Path::new(&carpeta).join("clave.json")) {
+    let mut caja = match Caja::abrir(Path::new(&carpeta).join("clave.json"), env::var_os("LIBILOS_CIFRADO_ZOCALO").unwrap_or("/run/libilos-cifrado/zocalo".into()).into()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("No se pudo leer la clave guardada: {e}");
@@ -213,7 +290,7 @@ mod pruebas {
         let d = env::temp_dir().join(format!("clave-{}-{n}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         let _ = fs::remove_file(d.join("clave.json"));
-        Caja::abrir(d.join("clave.json")).unwrap()
+        Caja::abrir(d.join("clave.json"), PathBuf::new()).unwrap()
     }
     fn pide(c: &mut Caja, v: Value) -> Value {
         c.atender(&v, false)
@@ -261,7 +338,7 @@ mod pruebas {
         let r = pide(&mut c, json!({"o": "probar", "clave": "280519"}));
         assert_eq!((r["ok"].as_bool(), r["fallos"].as_u64()), (Some(false), Some(5)));
         // Reiniciar conserva el contador y la espera entera.
-        let mut d = Caja::abrir(c.ruta.clone()).unwrap();
+        let mut d = Caja::abrir(c.ruta.clone(), PathBuf::new()).unwrap();
         assert_eq!((d.fallos, d.espera()), (5, 30));
         d.hasta = None;
         assert_eq!(pide(&mut d, json!({"o": "probar", "clave": "000001"}))["espera"], 60);
@@ -273,12 +350,59 @@ mod pruebas {
         assert_eq!(pide(&mut d, json!({"o": "probar", "clave": "280519"}))["ok"], true);
         assert_eq!((d.fallos, d.espera()), (0, 0));
     }
+    /// Un servicio de datos cifrados de mentira, con una sola clave.
+    fn datos(n: &str) -> Caja {
+        let d = env::temp_dir().join(format!("clave-{}-{n}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let _ = fs::remove_file(d.join("clave.json"));
+        let z = d.join("cifrado");
+        let _ = fs::remove_file(&z);
+        let l = UnixListener::bind(&z).unwrap();
+        std::thread::spawn(move || {
+            let (mut estado, mut tipo, mut clave) = ("cerrado", "pin".to_string(), "280519".to_string());
+            for s in l.incoming().flatten() {
+                let mut t = String::new();
+                BufReader::new(&s).read_line(&mut t).unwrap();
+                let v: Value = serde_json::from_str(&t).unwrap();
+                let bien = match v["o"].as_str().unwrap() {
+                    "abrir" => { let b = v["clave"] == clave.as_str(); if b { estado = "abierto"; } b }
+                    "poner" => { let b = clave.is_empty() || v["actual"] == clave.as_str(); if b { clave = v["nueva"].as_str().unwrap().into(); tipo = v["tipo"].as_str().unwrap().into(); } b }
+                    "quitar" => { let b = v["actual"] == clave.as_str(); if b { clave.clear(); tipo.clear(); } b }
+                    _ => true,
+                };
+                (&s).write_all(format!("{}\n", json!({"ok": bien, "error": if bien { "" } else { "No coincide." }, "estado": estado, "tipo": tipo})).as_bytes()).unwrap();
+            }
+        });
+        Caja::abrir(d.join("clave.json"), z).unwrap()
+    }
+    #[test]
+    fn con_los_datos_cifrados() {
+        let mut c = datos("cifra");
+        let mut p = |v: Value| pide(&mut c, v);
+        let r = p(json!({"o": "estado"}));
+        assert_eq!((r["tipo"].as_str(), r["cifrado"].as_str()), (Some("pin"), Some("cerrado")));
+        assert_eq!(p(json!({"o": "poner", "tipo": "pin", "nueva": "482915"}))["ok"], false);
+        assert_eq!(p(json!({"o": "probar", "clave": "000001"}))["fallos"], 1);
+        assert_eq!(p(json!({"o": "entrar"}))["ok"], false);
+        let r = p(json!({"o": "probar", "clave": "280519"}));
+        assert_eq!((r["ok"].as_bool(), r["cifrado"].as_str(), r["fallos"].as_u64()), (Some(true), Some("abierto"), Some(0)));
+        // La sesión nueva entra una vez sin pedirla; la siguiente ya no.
+        assert_eq!(p(json!({"o": "entrar"}))["ok"], true);
+        assert_eq!(p(json!({"o": "entrar"}))["ok"], false);
+        assert_eq!(p(json!({"o": "probar", "clave": "280518"}))["ok"], false);
+        assert_eq!(p(json!({"o": "poner", "tipo": "clave", "nueva": "nueva clave", "actual": "280519"}))["tipo"], "clave");
+        assert_eq!(p(json!({"o": "probar", "clave": "nueva clave"}))["ok"], true);
+        assert_eq!(c.atender(&json!({"o": "olvidar"}), true)["ok"], false);
+        assert!(!fs::read_to_string(&c.ruta).unwrap().contains("$y$"));
+        let r = pide(&mut c, json!({"o": "quitar", "actual": "nueva clave"}));
+        assert_eq!((r["ok"].as_bool(), r["tipo"].as_str()), (Some(true), Some("")));
+    }
     #[test]
     fn archivo_danado_no_abre() {
         let c = caja("danado");
         for t in ["", "{}", "{\"tipo\":\"pin\",\"hash\":\"\",\"fallos\":0}"] {
             fs::write(&c.ruta, t).unwrap();
-            assert!(Caja::abrir(c.ruta.clone()).is_err(), "{t}");
+            assert!(Caja::abrir(c.ruta.clone(), PathBuf::new()).is_err(), "{t}");
         }
     }
 }

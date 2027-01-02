@@ -2,6 +2,8 @@
 # La ejecuta el compositor cuando ya hay pantalla. Si la Shell falla, vuelve a abrirla sin cerrar las apps.
 export LIBILOS_BASE=debian LIBILOS_BOTONES=1
 export LIBILOS_BLOQUEO=1
+# Una zona de memoria por hilo desperdicia decenas de MB entre todas las apps.
+export MALLOC_ARENA_MAX=2
 # Las apps con interfaz nueva se anuncian aquí y mandan sobre la anterior del mismo nombre.
 [ -d /usr/share/libilos/v2 ] && export XDG_DATA_DIRS="/usr/share/libilos/v2:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 cerrado="$XDG_RUNTIME_DIR/libilos-cerrado"; rm -f "$cerrado"
