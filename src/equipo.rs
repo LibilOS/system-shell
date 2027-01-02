@@ -128,6 +128,33 @@ pub fn revisar() {
 fn previas() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("libilos-previas"))
 }
+/// Un PPM a la mitad de ancho y alto, promediando de cuatro en cuatro puntos.
+fn mitad(b: &[u8]) -> Option<Vec<u8>> {
+    let fin = b.iter().enumerate().filter(|x| *x.1 == b'\n').nth(2)?.0 + 1;
+    let v: Vec<usize> = std::str::from_utf8(&b[..fin]).ok()?.strip_prefix("P6")?.split_ascii_whitespace().filter_map(|x| x.parse().ok()).collect();
+    let (&[w, h, 255], px) = (&v[..], &b[fin..]) else { return None };
+    if w < 2 || h < 2 || px.len() < w * h * 3 {
+        return None;
+    }
+    let (nw, nh) = (w / 2, h / 2);
+    let mut s = format!("P6\n{nw} {nh}\n255\n").into_bytes();
+    s.reserve(nw * nh * 3);
+    for y in 0..nh {
+        let (a, c) = (&px[y * 2 * w * 3..][..w * 3], &px[(y * 2 + 1) * w * 3..][..w * 3]);
+        for (p, q) in a.chunks_exact(6).zip(c.chunks_exact(6)) {
+            s.extend((0..3).map(|k| ((p[k] as u16 + p[k + 3] as u16 + q[k] as u16 + q[k + 3] as u16 + 2) / 4) as u8));
+        }
+    }
+    Some(s)
+}
+#[cfg(test)]
+#[test]
+fn mitad_promedia() {
+    let mut b = b"P6\n3 2\n255\n".to_vec();
+    b.extend([0, 10, 255, 4, 10, 255, 9, 9, 9, 8, 10, 255, 12, 10, 255, 9, 9, 9]);
+    assert_eq!(mitad(&b).unwrap(), b"P6\n1 1\n255\n\x06\x0a\xff");
+    assert!(mitad(&b[..b.len() - 1]).is_none() && mitad(b"P6").is_none());
+}
 /// Imagen de la app que está delante, para Recientes. Vive en memoria y se borra al cerrar la app.
 pub fn previa(id: u32) -> Result<(), String> {
     static TURNO: Mutex<()> = Mutex::new(());
@@ -135,9 +162,12 @@ pub fn previa(id: u32) -> Result<(), String> {
     let d = previas().ok_or("sin carpeta temporal")?;
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let t = d.join("nueva");
-    if Command::new("grim").args(["-s", "0.8", "-l", "1"]).arg(&t).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) && !crate::clave::cerrado() {
+    // Sin comprimir ni reescalar en grim: tarda menos de la mitad.
+    let x = Command::new("grim").args(["-t", "ppm", "-"]).stderr(Stdio::null()).output().map_err(|e| e.to_string())?;
+    if let Some(m) = mitad(&x.stdout).filter(|_| x.status.success() && !crate::clave::cerrado()) {
         // Cada imagen con otro nombre: así la interfaz no muestra la anterior.
-        let n = d.join(format!("{id}-{}.png", libilos_kit::jiff::Timestamp::now().as_millisecond()));
+        let n = d.join(format!("{id}-{}.ppm", libilos_kit::jiff::Timestamp::now().as_millisecond()));
+        fs::write(&t, m).map_err(|e| e.to_string())?;
         limpiar(|x| x == id);
         fs::rename(&t, &n).map_err(|e| e.to_string())?;
         emitir(json!({"t": "previa", "id": id, "ruta": n}));

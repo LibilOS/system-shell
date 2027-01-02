@@ -1,7 +1,9 @@
 //! Núcleo de la Shell de LibilOS: habla con el sistema y avisa a la interfaz con mensajes JSON.
 mod ajustes;
+mod aparatos;
 mod apps;
 mod avisos;
+mod barras;
 mod bus;
 mod casa;
 mod clave;
@@ -20,6 +22,7 @@ mod teclado_bus;
 mod usb;
 mod ventanas;
 
+use libilos_kit::bt;
 use serde_json::{json, Value};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::OnceLock;
@@ -54,6 +57,7 @@ pub unsafe extern "C" fn libilos_iniciar(f: Aviso, ctx: *mut c_void) {
     if SALIDA.set(Salida { f, ctx: ctx as usize }).is_err() {
         return;
     }
+    libilos_kit::salida(emitir);
     emitir(json!({"t": "ajustes", "v": ajustes::leer()}));
     hilo("ajustes", ajustes::vigilar);
     hilo("casa", casa::vigilar);
@@ -129,8 +133,8 @@ fn ejecutar(v: Value) {
         "abrir" => apps::abrir(&s("id"), &s("accion")),
         "ventana" => ventanas::orden(&s("accion"), n("id") as u32),
         "brillo" => {
-            sensores::a_mano(n("v"));
-            sistema::brillo(n("v"))
+            barras::brillo(n("v"));
+            Ok(())
         }
         "olvidar_palabras" => teclado_bus::olvidar_palabras(),
         "mostrar_teclado" => teclado_bus::mostrar(),
@@ -142,9 +146,15 @@ fn ejecutar(v: Value) {
             sensores::en_app(b("v"));
             Ok(())
         }
-        "volumen" => sistema::volumen(n("v")),
+        "volumen" => {
+            barras::volumen(n("v"));
+            Ok(())
+        }
         "linterna" => sistema::linterna(b("v")),
-        "fuerza_linterna" => sistema::fuerza_linterna(n("v")),
+        "fuerza_linterna" => {
+            barras::linterna(n("v"));
+            Ok(())
+        }
         "bloquear" => sistema::bloquear(),
         "pantalla" => pantalla::encender(b("v")),
         "apagar" => sistema::energia("PowerOff"),
@@ -165,6 +175,14 @@ fn ejecutar(v: Value) {
         "grabar" => equipo::grabar(b("v")),
         "previa" => equipo::previa(n("id") as u32),
         "buscar_wifi" => red::buscar(),
+        "ver_wifi" => red::ver(b("v")),
+        "ver_bt" => aparatos::ver(b("v")),
+        "bt_vincular" => aparatos::usar(|| bt::vincular(&s("ruta"))),
+        "bt_conectar" => aparatos::usar(|| bt::conectar(&s("ruta"), b("v"))),
+        "bt_responder" => {
+            bt::responder(b("v"));
+            Ok(())
+        }
         "conectar_wifi" => red::conectar(&s("ssid"), &s("clave"), &s("seguridad")),
         "olvidar_wifi" => red::olvidar(&s("ssid")),
         "buscar_pantallas" => red::pantallas(b("v")),
@@ -192,7 +210,7 @@ fn ejecutar(v: Value) {
         eprintln!("libilos: {} falló: {e}", s("o"));
         aviso(&bus::explicar(&e));
     }
-    if ["wifi", "datos", "bt", "volumen", "brillo", "linterna", "fuerza_linterna", "avion", "compartir", "ahorro", "ubicacion", "nfc", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
+    if ["wifi", "datos", "bt", "linterna", "avion", "compartir", "ahorro", "ubicacion", "nfc", "silencio", "grabar", "girar"].contains(&s("o").as_str()) {
         std::thread::sleep(std::time::Duration::from_millis(350));
         sistema::publicar();
     }

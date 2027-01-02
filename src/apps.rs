@@ -147,6 +147,7 @@ fn lanzar(a: &[&std::ffi::OsStr]) -> Result<(), String> {
             c.env_remove(k);
         }
     }
+    c.envs(libilos_kit::proxy::entorno());
     let mut h = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     crate::hilo("espera", move || {
         let _ = h.wait();

@@ -16,15 +16,23 @@ fn curva(lux: f64) -> f64 {
     let x = lux.max(1.0).log10().min(4.5);
     P.windows(2).find(|w| x <= w[1].0).map_or(100.0, |w| w[0].1 + (w[1].1 - w[0].1) * (x - w[0].0) / (w[1].0 - w[0].0))
 }
+/// Mientras se mueve el control, el brillo automático espera.
+pub fn a_mano() {
+    *MANO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+}
 /// Quien mueve el control enseña cuánto prefiere: se recuerda la diferencia.
-pub fn a_mano(v: f64) {
+pub fn recuerda(v: f64) {
     if ajustes::leer()["brilloAuto"] != "si" {
         return;
     }
-    *MANO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     if let Some(l) = *LUZ.lock().unwrap_or_else(|e| e.into_inner()) {
         let _ = ajustes::poner(&json!({"brilloAjuste": (v - curva(l)).round().clamp(-60.0, 60.0)}));
     }
+}
+static TAPADA: AtomicBool = AtomicBool::new(false);
+/// Dentro del bolsillo o boca abajo.
+pub fn tapada() -> bool {
+    TAPADA.load(Ordering::Relaxed)
 }
 pub fn en_app(v: bool) {
     APP.store(v, Ordering::Relaxed);
@@ -99,8 +107,9 @@ pub fn vigilar() {
 pub fn vigilar_oreja() {
     let (mut pedido, mut antes) = (false, false);
     loop {
-        sleep(Duration::from_millis(if pedido { 250 } else { 1000 }));
-        let q = llamadas::en_oreja();
+        let oreja = llamadas::en_oreja();
+        sleep(Duration::from_millis(if pedido && oreja { 250 } else { 1000 }));
+        let q = oreja || pantalla::mira_bolsillo();
         if !q && !pedido {
             continue;
         }
@@ -112,6 +121,10 @@ pub fn vigilar_oreja() {
         // Sin servicio se enciende la pantalla y se vuelve a pedir.
         pedido = q && p.is_ok();
         let ya = p.is_ok_and(|p| bus::si(&p, "HasProximity") && bus::si(&p, "ProximityNear"));
+        if !oreja && TAPADA.swap(ya, Ordering::Relaxed) != ya {
+            pantalla::revisar_siempre();
+        }
+        let ya = ya && oreja;
         if ya != antes {
             pantalla::oreja(ya);
             antes = ya;

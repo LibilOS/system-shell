@@ -60,7 +60,7 @@ fn numero(p: &str) -> f64 {
     fs::read_to_string(p).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0.0)
 }
 
-fn bateria() -> Value {
+pub fn bateria() -> Value {
     let p = bus::sistema().and_then(|c| bus::props(&c, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device"));
     let Ok(p) = p else { return json!({"nivel": -1, "carga": false}) };
     if !bus::si(&p, "IsPresent") {
@@ -75,7 +75,7 @@ fn pactl(a: &[&str]) -> Result<String, String> {
     if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).into_owned()) } else { Err("No se pudo cambiar el volumen.".into()) }
 }
 
-fn leer_volumen() -> (i64, bool) {
+pub fn leer_volumen() -> (i64, bool) {
     if let Some(v) = llamadas::en_curso().then(llamadas::leer_volumen).flatten() {
         return (v, false);
     }
@@ -108,30 +108,51 @@ pub fn silenciar(v: bool) -> Result<(), String> {
     pactl(&["set-sink-mute", "@DEFAULT_SINK@", if v { "1" } else { "0" }]).map(|_| ())
 }
 pub fn brillo(v: f64) -> Result<(), String> {
+    // Nunca del todo oscuro: habría que adivinar dónde tocar para volver.
+    poner_brillo(v.clamp(3.0, 100.0))
+}
+fn poner_brillo(v: f64) -> Result<(), String> {
     let max = numero(&format!("{}/max_brightness", luz_pantalla()));
     if max < 1.0 {
         return Err("No se encontró el control de brillo.".into());
     }
-    // Nunca del todo oscuro: habría que adivinar dónde tocar para volver.
-    let v = (v.clamp(3.0, 100.0) / 100.0 * max).round() as u32;
+    let v = (v / 100.0 * max).round().max(1.0) as u32;
     if luz_pantalla().starts_with("/tmp/") {
         return std::fs::write(format!("{}/brightness", luz_pantalla()), v.to_string()).map_err(|e| e.to_string());
     }
+    static SESION: Mutex<Option<String>> = Mutex::new(None);
     let c = bus::sistema()?;
+    let pon = |s: &str| bus::proxy(&c, "org.freedesktop.login1", s, "org.freedesktop.login1.Session")?.call::<_, _, ()>("SetBrightness", &("backlight", "backlight", v)).map_err(|e| e.to_string());
+    // La sesión casi nunca cambia; si cambió, se vuelve a preguntar.
+    let sabida = SESION.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if sabida.is_some_and(|s| pon(&s).is_ok()) {
+        return Ok(());
+    }
     let u = bus::props(&c, "org.freedesktop.login1", "/org/freedesktop/login1/user/self", "org.freedesktop.login1.User")?;
     let (_, sesion) = u.get("Display").and_then(|d| d.downcast_ref::<zbus::zvariant::Structure>().ok()).and_then(|s| {
         let f = s.fields();
         Some((f.first()?.downcast_ref::<&str>().ok()?.to_string(), f.get(1)?.downcast_ref::<zbus::zvariant::ObjectPath>().ok()?.to_string()))
     }).ok_or("No hay una sesión activa.")?;
-    bus::proxy(&c, "org.freedesktop.login1", &sesion, "org.freedesktop.login1.Session")?
-        .call::<_, _, ()>("SetBrightness", &("backlight", "backlight", v)).map_err(|e| e.to_string())
+    pon(&sesion)?;
+    *SESION.lock().unwrap_or_else(|e| e.into_inner()) = Some(sesion);
+    Ok(())
 }
 
+/// Para la hora siempre a la vista: un uno por ciento.
+pub fn brillo_minimo() -> Result<(), String> {
+    poner_brillo(1.0)
+}
 pub fn volumen(v: f64) -> Result<(), String> {
+    if !llamadas::en_curso() {
+        let _ = pactl(&["set-sink-mute", "@DEFAULT_SINK@", "0"]);
+    }
+    sube_volumen(v)
+}
+/// Igual, sin quitar el silencio: para los pasos siguientes de un mismo arrastre.
+pub fn sube_volumen(v: f64) -> Result<(), String> {
     if llamadas::en_curso() {
         return llamadas::volumen(v.clamp(0.0, 100.0).round() as u32);
     }
-    let _ = pactl(&["set-sink-mute", "@DEFAULT_SINK@", "0"]);
     pactl(&["set-sink-volume", "@DEFAULT_SINK@", &format!("{}%", v.clamp(0.0, 100.0).round())]).map(|_| ())
 }
 
@@ -150,12 +171,14 @@ fn alumbrar(nivel: f64) -> Result<(), String> {
 pub fn linterna(v: bool) -> Result<(), String> {
     alumbrar(if v { nivel_linterna() } else { 0.0 })
 }
-/// Cambia la fuerza. Solo alumbra si ya estaba encendida; se recuerda para la próxima vez.
+/// Solo alumbra si ya estaba encendida.
+pub fn prueba_linterna(v: f64) -> Result<(), String> {
+    if numero(&luz_linterna()) > 0.0 { alumbrar(v) } else { Ok(()) }
+}
+/// Cambia la fuerza y la recuerda para la próxima vez.
 pub fn fuerza_linterna(v: f64) -> Result<(), String> {
     let v = v.clamp(1.0, 100.0).round();
-    if numero(&luz_linterna()) > 0.0 {
-        alumbrar(v)?;
-    }
+    prueba_linterna(v)?;
     crate::ajustes::poner(&json!({"linterna": v}))
 }
 

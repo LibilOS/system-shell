@@ -25,6 +25,20 @@ fn ssid(p: &Props) -> String {
     String::from_utf8_lossy(&b).into_owned()
 }
 
+/// Cada red puede llevar su proxy: se aplica al cambiar de una a otra.
+fn proxy_de(red: &str) {
+    static PUESTA: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let mut g = PUESTA.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_deref() == Some(red) {
+        return;
+    }
+    *g = Some(red.to_string());
+    crate::hilo("proxy", || {
+        if let Err(e) = libilos_kit::proxy::al_dia() {
+            eprintln!("libilos: proxy: {e}");
+        }
+    });
+}
 pub fn estado() -> Json {
     let Ok(c) = bus::sistema() else { return json!({}) };
     let g = bus::props(&c, NM, RUTA, NM).unwrap_or_default();
@@ -39,6 +53,7 @@ pub fn estado() -> Json {
             }
         }
     }
+    proxy_de(&red);
     let (mut m, mut datos, mut fase) = (modem(&c), si(&g, "WwanEnabled"), String::new());
     if crate::clave::propio() {
         let d = servicio_datos(json!({"o": "estado"})).unwrap_or(Json::Null);
@@ -225,6 +240,42 @@ pub fn buscar() -> Result<(), String> {
     Ok(())
 }
 
+/// Mientras el panel enseña las redes: la lista sale enseguida y se renueva cada pocos segundos.
+pub fn ver(v: bool) -> Result<(), String> {
+    static TURNO: AtomicU32 = AtomicU32::new(0);
+    let yo = TURNO.fetch_add(1, Ordering::SeqCst) + 1;
+    let sigue = || TURNO.load(Ordering::SeqCst) == yo;
+    // Cinco minutos como mucho, por si el panel se queda abierto.
+    let fin = std::time::Instant::now() + Duration::from_secs(300);
+    let mut fallos = 0;
+    while v && sigue() && std::time::Instant::now() < fin {
+        let c = bus::sistema()?;
+        let on = bus::props(&c, NM, RUTA, NM).is_ok_and(|g| si(&g, "WirelessEnabled"));
+        // Buscar a media conexión la retrasa.
+        let libre = on && !OCUPADA.load(Ordering::SeqCst);
+        let mut bien = false;
+        if libre {
+            // Recién encendido, el Wi-Fi tarda unos segundos en aparecer.
+            match buscar() {
+                Ok(()) => (bien, fallos) = (true, 0),
+                Err(_) if fallos < 8 => fallos += 1,
+                Err(e) => {
+                    emitir(json!({"t": "redes", "v": [], "buscando": false}));
+                    return Err(e);
+                }
+            }
+        }
+        for _ in 0..if bien { 16 } else { 2 } {
+            thread::sleep(Duration::from_millis(500));
+            if !sigue() {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+static OCUPADA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn conectar(nombre: &str, clave: &str, seguridad: &str) -> Result<(), String> {
     let avisa = |e: &str, m: &str| emitir(json!({"t": "conexion", "ssid": nombre, "estado": e, "motivo": m}));
     if seguridad == "empresa" || seguridad == "wep" {
@@ -232,7 +283,9 @@ pub fn conectar(nombre: &str, clave: &str, seguridad: &str) -> Result<(), String
         return Ok(());
     }
     avisa("conectando", "");
+    OCUPADA.store(true, Ordering::SeqCst);
     let r = intentar(nombre, clave, seguridad);
+    OCUPADA.store(false, Ordering::SeqCst);
     match &r {
         Ok(()) => avisa("lista", ""),
         Err(e) => avisa("error", &bus::explicar(e)),

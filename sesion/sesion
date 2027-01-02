@@ -2,6 +2,8 @@
 # La ejecuta el compositor cuando ya hay pantalla. Si la Shell falla, vuelve a abrirla sin cerrar las apps.
 export LIBILOS_BASE=debian LIBILOS_BOTONES=1
 export LIBILOS_BLOQUEO=1
+# Las apps con interfaz nueva se anuncian aquí y mandan sobre la anterior del mismo nombre.
+[ -d /usr/share/libilos/v2 ] && export XDG_DATA_DIRS="/usr/share/libilos/v2:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 cerrado="$XDG_RUNTIME_DIR/libilos-cerrado"; rm -f "$cerrado"
 systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
 systemctl --user restart --no-block libilos-keyboard.service >/dev/null 2>&1 || true
@@ -12,9 +14,21 @@ while [ "$(cat /proc/$comp/comm 2>/dev/null)" = sh ]; do comp=$(awk '/^PPid/{pri
 # pam_systemd entrega CAP_WAKE_ALARM a la sesión y las apps lo heredarían: bubblewrap se niega a arrancar
 # así, y con él WebKit (Navegador) y Flatpak. Nada de la sesión lo usa.
 limpia="setpriv --inh-caps=-all --ambient-caps=-all"
+# La interfaz nueva manda. Si se cae dos veces en este encendido, sigue la anterior hasta reiniciar.
+# La cuenta sobrevive a que la sesión se cierre: RUNTIME_DIRECTORY dura todo el encendido.
+nueva=/usr/bin/libilos-shell-v2; caidas="${RUNTIME_DIRECTORY:-$XDG_RUNTIME_DIR}/interfaz-caidas"
 fallos=0
 while [ $fallos -lt 4 ]; do
-  t=$(date +%s); $limpia /usr/bin/libilos-shell && exit 0
+  sh=/usr/bin/libilos-shell
+  if [ -x $nueva ] && [ "$(cat "$caidas" 2>/dev/null | wc -l)" -lt 2 ]; then sh=$nueva; fi
+  t=$(date +%s); $limpia $sh && exit 0
+  # Si se fue el compositor, la sesión se está cerrando: no es una caída de la interfaz.
+  sleep 0.5; [ -d "/proc/$comp" ] || exit 1
+  if [ $sh = $nueva ]; then
+    # Una caída aislada tras una hora de uso no cuenta contra ella.
+    [ $(($(date +%s) - t)) -gt 3600 ] && rm -f "$caidas"
+    echo "$t" >> "$caidas"; echo "la interfaz nueva se cerró (caídas: $(wc -l < "$caidas"))" >&2
+  fi
   # Se cayó con el teléfono bloqueado: se cierra todo y la sesión vuelve bloqueada.
   [ -e "$cerrado" ] && exit 1
   [ $(($(date +%s) - t)) -gt 60 ] && fallos=0

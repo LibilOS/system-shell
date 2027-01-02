@@ -95,8 +95,56 @@ pub fn oreja(cerca: bool) {
         let _ = cambiar(true, false);
     }
 }
+/// Pantalla siempre activa: «apagada» para todo, pero con la hora a la vista y el brillo al mínimo.
+static TENUE: AtomicBool = AtomicBool::new(false);
+static BRILLO: Mutex<f64> = Mutex::new(50.0);
+/// Nunca con ahorro, con poca batería ni dentro del bolsillo.
+fn toca_siempre(a: &serde_json::Value, bateria: &serde_json::Value, tapada: bool) -> bool {
+    let con = bateria["carga"] == true;
+    let quiere = match a["siempre"].as_str() { Some("si") => true, Some("carga") => con, _ => false };
+    quiere && a["ahorro"] != true && !tapada && (con || bateria["nivel"].as_f64().unwrap_or(100.0) > 15.0)
+}
+fn siempre() -> bool {
+    cfg!(not(test)) && !ventana() && { let a = crate::ajustes::leer(); ["si", "carga"].iter().any(|x| a["siempre"] == *x) && toca_siempre(&a, &sistema::bateria(), crate::sensores::tapada()) }
+}
+/// Hay que saber si está en el bolsillo: solo con esta opción puesta y la pantalla apagada.
+pub fn mira_bolsillo() -> bool {
+    !encendida() && !ventana() && { let a = crate::ajustes::leer(); ["si", "carga"].iter().any(|x| a["siempre"] == *x) }
+}
+pub fn tenue() -> bool {
+    TENUE.load(Ordering::Relaxed)
+}
+fn atenuar(v: bool) {
+    if v {
+        *BRILLO.lock().unwrap_or_else(|e| e.into_inner()) = sistema::leer_brillo();
+    }
+    TENUE.store(v, Ordering::Relaxed);
+    let _ = if v { sistema::brillo_minimo() } else { sistema::brillo(*BRILLO.lock().unwrap_or_else(|e| e.into_inner())) };
+}
+/// Con la pantalla apagada: la hora aparece al conectar el cargador y se va al guardarlo o al bajar la batería.
+pub fn revisar_siempre() {
+    let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
+    if ENCENDIDA.load(Ordering::Relaxed) || OREJA.load(Ordering::Relaxed) || llamadas::en_curso() {
+        return;
+    }
+    let (ya, q) = (tenue(), siempre());
+    if ya == q {
+        return;
+    }
+    if q {
+        atenuar(true);
+        emitir(json!({"t": "pantalla", "v": false, "siempre": true}));
+        if poner(true).is_err() {
+            TENUE.store(false, Ordering::Relaxed);
+        }
+    } else if poner(false).is_ok() {
+        // El brillo vuelve a su valor ya apagada: al encender no hay destello.
+        atenuar(false);
+        emitir(json!({"t": "pantalla", "v": false}));
+    }
+}
+static TURNO: Mutex<()> = Mutex::new(());
 fn cambiar(v: bool, bloquea: bool) -> Result<(), String> {
-    static TURNO: Mutex<()> = Mutex::new(());
     let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
     if ENCENDIDA.load(Ordering::Relaxed) == v {
         return Ok(());
@@ -112,14 +160,27 @@ fn cambiar(v: bool, bloquea: bool) -> Result<(), String> {
         if bloquea {
             clave::cerrar();
         }
-        emitir(json!({"t": "pantalla", "v": false}));
+        let s = bloquea && siempre();
+        emitir(json!({"t": "pantalla", "v": false, "siempre": s}));
+        if s {
+            uso();
+            ENCENDIDA.store(false, Ordering::Relaxed);
+            // Primero se pinta lo negro y luego baja el brillo.
+            std::thread::sleep(Duration::from_millis(120));
+            atenuar(true);
+            return Ok(());
+        }
     }
     uso();
-    let r = poner(v);
+    let era = v && tenue();
+    let r = if era { Ok(()) } else { poner(v) };
     if r.is_ok() {
         ENCENDIDA.store(v, Ordering::Relaxed);
     }
     emitir(json!({"t": "pantalla", "v": ENCENDIDA.load(Ordering::Relaxed)}));
+    if era {
+        atenuar(false);
+    }
     r.map_err(|e| {
         eprintln!("libilos: pantalla: {e}");
         "No se pudo cambiar la pantalla.".into()
@@ -139,6 +200,10 @@ pub fn vigilar_botones() {
     // En los ensayos, los botones son tuberías con nombre.
     for r in b.to_string_lossy().split(':').filter(|r| r.starts_with('/')).map(String::from) {
         hilo("botones", move || drop(leer(&r)));
+    }
+    // Si la Shell se cerró con la hora a la vista, el brillo quedó en el mínimo.
+    if sistema::leer_brillo() < 1.5 {
+        let _ = sistema::brillo(40.0);
     }
     hilo("reposo", reposo);
     let Ok(d) = fs::read_dir("/sys/class/input") else { return };
@@ -184,6 +249,9 @@ fn reposo() {
         }
         if ENCENDIDA.load(Ordering::Relaxed) && ahora().saturating_sub(ULTIMO.load(Ordering::Relaxed)) >= PLAZO.load(Ordering::Relaxed) {
             let _ = encender(false);
+        }
+        if !ENCENDIDA.load(Ordering::Relaxed) {
+            revisar_siempre();
         }
     }
 }
@@ -294,6 +362,14 @@ mod pruebas {
     use super::*;
     use std::io::Write;
 
+    #[test]
+    fn cuando_se_queda_la_hora() {
+        let b = |e: &str, n: f64| json!({"carga": e == "Charging", "nivel": n});
+        let q = |s: &str, x: &serde_json::Value, t| toca_siempre(&json!({"siempre": s}), x, t);
+        assert!(q("si", &b("Discharging", 50.0), false) && !q("si", &b("Discharging", 12.0), false) && !q("si", &b("Discharging", 50.0), true));
+        assert!(q("carga", &b("Charging", 5.0), false) && !q("carga", &b("Discharging", 90.0), false) && !q("no", &b("Charging", 90.0), false));
+        assert!(!toca_siempre(&json!({"siempre": "si", "ahorro": true}), &b("Charging", 90.0), false));
+    }
     /// Un botón simulado con una tubería: lo mismo que lee del equipo.
     #[test]
     fn mantener_encendido_abre_el_menu_y_soltar_no_apaga() {
